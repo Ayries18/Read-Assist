@@ -1,32 +1,51 @@
+/* Tipografi: hindari satu kata berdiri sendiri di akhir baris/paragraf.
+   Progresif — browser yang belum mendukung mengabaikan deklarasi ini. */
+p, li, blockquote { text-wrap: pretty; }
+h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+
 :root {
     /* Aksen teks memakai #7a5a00 (kontras ≥ 6.1:1 di atas putih/base, ≥ AA 4.5:1).
        #b8860b hanya untuk aksen visual non-teks (wave bar, dot, badge latar). */
     --accent-primary: #7a5a00;
     --accent-secondary: #7a5a00;
-    --accent-success: #b8860b;
-    --accent-danger: #b8860b;
-    --text-primary: #000000;
-    --text-secondary: #000000;
-    --text-muted: #7a5a00;
-    --border-glass: #000000;
+    --accent-success: #a58442;
+    --accent-danger: #a58442;
+    --text-primary: #27231d;
+    --text-secondary: #4a453d;
+    --text-muted: #6b6456;
+    --border-glass: #a8a196;
     --bg-secondary: #ffffff;
     --bg-glass: #ffffff;
+
+    /* Indikator fokus keyboard — SATU token untuk seluruh aplikasi.
+       Dipakai layout.css (rule global) dan components.css (input).
+       Dipisah dari --accent-primary supayaUSS ring fokus bisa diubah
+       tanpa mengubah warna brand semua teks. */
+    --focus-ring-color: #7a5a00;
+    --focus-ring-width: 3px;
+    --focus-ring-offset: 2px;
 }
 
+/* Teks aksen: warna solid, bukan background-clip: text.
+   Efek lama memakai background hitam + clip ke huruf — tanpa gradien
+   sungguhan, jadi cuma menambah kompleksitas dan terasa seperti AI tell. */
 .text-gradient {
-    background: #000000;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--ra-ink, #27231d);
 }
 
-a:focus,
-button:focus,
-input:focus,
-select:focus,
-textarea:focus {
-    outline: 3px solid var(--accent-primary);
-    outline-offset: 2px;
+/* Cadangan indikator fokus bila layout.css belum dimuat. Memakai
+   :focus-visible (bukan :focus) supaya ring HANYA muncul untuk navigasi
+   keyboard. Versi lama memakai :focus, sehingga outline emas 3px ikut muncul
+   sebagai "kotak" pada <summary> FAQ setiap kali diklik dengan mouse.
+   Rule utama tetap di layout.css; jangan tambah !important di sini. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
 }
 
 /* Visually hidden (screen-reader only) text */
@@ -54,8 +73,12 @@ textarea:focus {
     }
 }
 
-/* Live region helper for announcing TTS/reading status to screen readers */
-[aria-live] {
+/* Hanya live region yang diberi kelas .sr-live yang disembunyikan secara
+   visual (khusus pengumuman suara). Live region yang memang harus TAMPAK —
+   subtitle kalimat (#current-spoken-text), #status-message, #voice-hint —
+   tetap terlihat bagi pengguna awas; jangan selektif menyembunyikan semua
+   [aria-live] seperti sebelumnya. */
+[aria-live="polite"].sr-live {
     position: absolute;
     width: 1px;
     height: 1px;
