@@ -53,6 +53,95 @@
             } catch (e) {}
         })();
     </script>
+    <script>
+        // Pemilih suara Bahasa Indonesia (default: perempuan jika tersedia).
+        // Dipakai pemutar buku, mini player, dan Suara Pendamping agar suara
+        // tidak berbeda-beda antar perangkat.
+        (function () {
+            const PREF_KEY = 'read_assist_tts_voice';
+            const FEMALE_HINTS = [
+                'female', 'perempuan', 'wanita', 'putri', 'sari', 'ayu', 'dewi',
+                'nadia', 'sinta', 'wulan', 'citra', 'maya', 'laras', 'gita',
+                'google indonesia', 'google bahasa indonesia', 'aria', 'zira',
+                'jenny', 'samantha', 'victoria', 'fiona', 'serena'
+            ];
+            const MALE_HINTS = ['male', 'laki', 'andika', 'rizky', 'dimas', 'budi', 'agung'];
+
+            function get() {
+                try { return localStorage.getItem(PREF_KEY) || ''; } catch (e) { return ''; }
+            }
+
+            function set(uri) {
+                try {
+                    if (uri) localStorage.setItem(PREF_KEY, uri);
+                    else localStorage.removeItem(PREF_KEY);
+                } catch (e) {}
+                // Hentikan ucapan berjalan supaya kalimat berikutnya memakai voice baru.
+                if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            }
+
+            function isIndonesian(voice) {
+                return !!voice && /^id(?:[-_]|$)/i.test(voice.lang || '');
+            }
+
+            function isFemale(voice) {
+                if (!voice) return false;
+                if (voice.gender) return String(voice.gender).toLowerCase() === 'female';
+                const haystack = `${voice.name || ''} ${voice.voiceURI || ''}`.toLowerCase();
+                if (MALE_HINTS.some((hint) => haystack.includes(hint))) return false;
+                return FEMALE_HINTS.some((hint) => haystack.includes(hint));
+            }
+
+            function available() {
+                if (!('speechSynthesis' in window)) return [];
+                return (window.speechSynthesis.getVoices() || []).filter(isIndonesian);
+            }
+
+            function pick() {
+                const voices = available();
+                if (!voices.length) return null;
+
+                const saved = get();
+                if (saved) {
+                    const match = voices.find((voice) => (voice.voiceURI || voice.name) === saved);
+                    if (match) return match;
+                }
+
+                return voices.find(isFemale) || voices[0] || null;
+            }
+
+            function describe(voice) {
+                if (!voice) return 'Tidak tersedia';
+                const gender = isFemale(voice) ? ' · Perempuan' : '';
+                return `${voice.name || voice.voiceURI || 'Voice'} (${voice.lang || 'id'})${gender}`;
+            }
+
+            function notify() {
+                window.dispatchEvent(new Event('readassist:voiceschanged'));
+            }
+
+            window.ReadAssistVoice = {
+                PREF_KEY: PREF_KEY,
+                get: get,
+                set: set,
+                clear: function () { set(''); },
+                isIndonesian: isIndonesian,
+                isFemale: isFemale,
+                available: available,
+                pick: pick,
+                describe: describe,
+                refresh: notify
+            };
+
+            if ('speechSynthesis' in window) {
+                if (typeof window.speechSynthesis.addEventListener === 'function') {
+                    window.speechSynthesis.addEventListener('voiceschanged', notify);
+                } else if ('onvoiceschanged' in window.speechSynthesis) {
+                    window.speechSynthesis.onvoiceschanged = notify;
+                }
+            }
+        })();
+    </script>
     @php
         $hasBuild = file_exists(public_path('build/manifest.json'));
         $hasHot = file_exists(public_path('hot'));
@@ -220,6 +309,17 @@
                                 <span class="accessibility-control-desc">Baca panduan elemen</span>
                             </div>
                             <button id="nav-btn-speech" class="accessibility-toggle-btn" type="button">Aktifkan</button>
+                        </div>
+
+                        <div class="accessibility-control-group">
+                            <div class="accessibility-control-row accessibility-control-row--stacked">
+                                <div>
+                                    <span class="accessibility-control-title">Suara Bacaan</span>
+                                    <span class="accessibility-control-desc">Status: <strong id="nav-voice-lbl">Otomatis (perempuan)</strong></span>
+                                </div>
+                            </div>
+                            <select id="nav-voice-select" class="w-full mt-2 rounded-lg border border-black/20 bg-black/5 px-2 py-1.5 text-xs text-slate-800" aria-label="Pilih suara pembaca Bahasa Indonesia"></select>
+                            <p id="nav-voice-hint" class="accessibility-help-text" style="display: none;">Tidak ada voice perempuan Bahasa Indonesia di perangkat ini. Suara tetap laki-laki sampai voice perempuan dipasang atau MP3 hasil generate dipakai.</p>
                         </div>
 
                         <p class="accessibility-help-text">
@@ -466,6 +566,17 @@
                 <button id="btn-speech-toggle" class="accessibility-toggle-btn" type="button">Aktifkan</button>
             </div>
 
+            <div class="accessibility-control-group">
+                <div class="accessibility-control-row accessibility-control-row--stacked">
+                    <div>
+                        <span class="accessibility-control-title">Suara Bacaan</span>
+                        <span class="accessibility-control-desc">Status: <strong id="voice-lbl">Otomatis (perempuan)</strong></span>
+                    </div>
+                </div>
+                <select id="voice-select" class="w-full mt-2 rounded-lg border border-black/20 bg-black/5 px-2 py-1.5 text-xs text-slate-800" aria-label="Pilih suara pembaca Bahasa Indonesia"></select>
+                <p id="voice-hint" class="accessibility-help-text" style="display: none;">Tidak ada voice perempuan Bahasa Indonesia di perangkat ini. Suara tetap laki-laki sampai voice perempuan dipasang atau MP3 hasil generate dipakai.</p>
+            </div>
+
             <p class="accessibility-help-text">
                 Aktifkan suara pendamping, lalu fokuskan tombol atau teks untuk mendengar panduan. Jika Anda memakai pembaca layar (TalkBack/Braille) di HP, jangan aktifkan "Suara Pendamping" agar suara tidak dobel. Semua pilihan tersimpan otomatis di perangkat ini.
             </p>
@@ -691,6 +802,82 @@
                 button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
             });
         }
+
+        // ─── Suara Bacaan (default perempuan) ──────────────────────
+        const voiceSelects = [
+            document.getElementById('nav-voice-select'),
+            document.getElementById('voice-select')
+        ];
+        const voiceLabels = [
+            document.getElementById('nav-voice-lbl'),
+            document.getElementById('voice-lbl')
+        ];
+
+        function syncVoiceLabels() {
+            const helper = window.ReadAssistVoice;
+            const voice = helper ? helper.pick() : null;
+            let text = voice && helper ? helper.describe(voice) : 'Tidak tersedia';
+            if (voice && helper && !helper.available().some((v) => helper.isFemale(v))) {
+                text += ' · tidak ada perempuan';
+            }
+            voiceLabels.forEach((label) => {
+                if (label) label.innerText = text;
+            });
+        }
+
+        function renderVoiceOptions() {
+            if (!window.ReadAssistVoice) return;
+
+            const helper = window.ReadAssistVoice;
+            const saved = helper.get();
+            const voices = helper.available().slice().sort((a, b) => {
+                if (helper.isFemale(a) !== helper.isFemale(b)) {
+                    return helper.isFemale(a) ? -1 : 1;
+                }
+                return (a.name || '').localeCompare(b.name || '');
+            });
+            const hasFemale = voices.some((voice) => helper.isFemale(voice));
+
+            [
+                document.getElementById('nav-voice-hint'),
+                document.getElementById('voice-hint')
+            ].forEach((hint) => {
+                if (hint) hint.style.display = hasFemale ? 'none' : 'block';
+            });
+
+            voiceSelects.forEach((select) => {
+                if (!select) return;
+
+                select.innerHTML = '';
+                const auto = document.createElement('option');
+                auto.value = '';
+                auto.textContent = hasFemale ? 'Otomatis · Perempuan' : 'Otomatis · Voice id-ID (perempuan tidak tersedia)';
+                select.appendChild(auto);
+
+                voices.forEach((voice) => {
+                    const option = document.createElement('option');
+                    option.value = voice.voiceURI || voice.name || '';
+                    const marker = helper.isFemale(voice) ? '♀' : '♂';
+                    option.textContent = `${marker} ${voice.name || voice.voiceURI} (${voice.lang})`;
+                    select.appendChild(option);
+                });
+
+                select.value = voices.some((voice) => (voice.voiceURI || voice.name) === saved) ? saved : '';
+            });
+
+            syncVoiceLabels();
+        }
+
+        voiceSelects.forEach((select) => {
+            if (!select) return;
+            select.addEventListener('change', function () {
+                if (!window.ReadAssistVoice) return;
+                window.ReadAssistVoice.set(this.value);
+                syncVoiceLabels();
+            });
+        });
+        window.addEventListener('readassist:voiceschanged', renderVoiceOptions);
+        renderVoiceOptions();
 
         // ─── Tema Tampilan (Terang / Gelap / System) ───────────────
         let currentTheme = localStorage.getItem('read_assist_theme') || 'system';
@@ -933,9 +1120,8 @@
                 window.speechSynthesis.cancel();
                 const utter = new SpeechSynthesisUtterance(text);
                 utter.lang = 'id-ID';
-                // Pilih suara bahasa Indonesia (sama seperti TTS baca) agar pasti berbunyi
-                const idVoice = (window.speechSynthesis.getVoices() || [])
-                    .find(voice => voice.lang && voice.lang.toLowerCase().includes('id'));
+                // Memakai pemilih suara yang sama dengan pemutar buku (default perempuan).
+                const idVoice = window.ReadAssistVoice ? window.ReadAssistVoice.pick() : null;
                 if (idVoice) utter.voice = idVoice;
                 window.speechSynthesis.speak(utter);
             }
@@ -1163,8 +1349,7 @@
             miniUtterance = new SpeechSynthesisUtterance(text);
             miniUtterance.lang = 'id-ID';
 
-            const voices = window.speechSynthesis.getVoices();
-            const idVoice = voices.find(voice => voice.lang.includes('id') || voice.lang.includes('ID'));
+            const idVoice = window.ReadAssistVoice ? window.ReadAssistVoice.pick() : null;
             if (idVoice) {
                 miniUtterance.voice = idVoice;
             }

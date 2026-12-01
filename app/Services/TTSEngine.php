@@ -4,6 +4,7 @@ namespace App\Services;
 
 use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\Process;
 
 class TTSEngine
 {
@@ -37,10 +38,18 @@ class TTSEngine
             $provider = 'google';
         }
 
+        // Provider edge sengaja TIDAK jatuh ke google saat gagal. Lebih baik
+        // kalimat ditandai gagal (dan bisa di-retry) daripada diam-diam
+        // berubah menjadi suara laki-laki.
+        if ($provider === 'edge') {
+            Log::info("TTS: memakai Edge TTS voice '".config('tts.edge.voice', 'id-ID-GadisNeural')."' untuk kalimat #{$index}");
+        }
+
         // Dispatch ke provider yang dikonfigurasi. Tambahkan case baru di sini
         // saat provider TTS lain ditambahkan (mis. openai, elevenlabs, dll).
         try {
             $result = match ($provider) {
+                'edge' => $this->generateWithEdgeTts($text, $outputPath),
                 'google_cloud' => $this->generateWithGoogleCloudTts($text, $outputPath),
                 'google' => $this->generateWithGoogleTts($text, $outputPath),
                 default => $this->generateWithGoogleTts($text, $outputPath),
@@ -67,6 +76,59 @@ class TTSEngine
             (int) config('tts.google.max_chars', 180),
             fn (string $part, string $partPath): bool => $this->downloadTts($part, $partPath)
         );
+    }
+
+    /**
+     * Sintesis lewat Microsoft Edge TTS (gratis, tanpa API key). Voice
+     * id-ID-GadisNeural adalah suara perempuan Bahasa Indonesia.
+     */
+    protected function generateWithEdgeTts(string $text, string $outputPath): bool
+    {
+        return $this->generateWithChunks(
+            $text,
+            $outputPath,
+            (int) config('tts.edge.max_chars', 2000),
+            fn (string $part, string $partPath): bool => $this->downloadEdgeTts($part, $partPath)
+        );
+    }
+
+    /**
+     * Menjalankan CLI edge-tts lewat Python. Argumen dikirim sebagai array
+     * (bukan string shell) supaya teks dengan tanda kutip tidak bisa menjadi
+     * injection dan tidak perlu escaping manual di Windows/Linux.
+     */
+    protected function downloadEdgeTts(string $text, string $outputPath): bool
+    {
+        $config = config('tts.edge');
+        $python = $config['python'] ?? 'python';
+        $voice = $config['voice'] ?? 'id-ID-GadisNeural';
+        $rate = $config['rate'] ?? '+0%';
+
+        $command = [
+            $python,
+            '-m',
+            'edge_tts',
+            '--voice',
+            $voice,
+            '--rate',
+            $rate,
+            '--text',
+            $text,
+            '--write-media',
+            $outputPath,
+        ];
+
+        $process = new Process($command, null, null, null, $this->timeout);
+        $process->run();
+
+        if (! $process->isSuccessful()) {
+            $error = trim($process->getErrorOutput()).' '.trim($process->getOutput());
+            Log::warning('TTS Edge gagal: '.trim($error));
+
+            return false;
+        }
+
+        return file_exists($outputPath) && filesize($outputPath) > 0;
     }
 
     /**

@@ -663,8 +663,7 @@
         currentUtterance.lang = 'id-ID';
         currentUtterance.rate = parseFloat(localStorage.getItem('read_assist_tts_rate') || '1.0');
         
-        const voices = window.speechSynthesis.getVoices();
-        const idVoice = voices.find(v => v.lang.includes('id') || v.lang.includes('ID'));
+        const idVoice = window.ReadAssistVoice ? window.ReadAssistVoice.pick() : null;
         if (idVoice) currentUtterance.voice = idVoice;
         
         currentUtterance.onstart = () => updateUI();
@@ -809,12 +808,8 @@
         // Initialize UI without auto-playing immediately
         updateUI();
 
-        if (window.speechSynthesis.onvoiceschanged !== undefined) {
-            window.speechSynthesis.onvoiceschanged = () => {
-                // Populate voices list, do not auto-play to avoid browser blocking
-                window.speechSynthesis.getVoices();
-            };
-        }
+        // Daftar voice sudah dimuat dan disinkronkan oleh ReadAssistVoice di
+        // layouts/app. Tidak auto-play agar tidak diblokir browser.
     });
 
     // ── Kontrol Suara (Voice Commands) ──

@@ -1048,8 +1048,7 @@
             const savedRate = localStorage.getItem('read_assist_tts_rate') || '1.0';
             currentUtterance.rate = parseFloat(savedRate);
 
-            const voices = window.speechSynthesis.getVoices();
-            const idVoice = voices.find(voice => voice.lang.includes('id') || voice.lang.includes('ID'));
+            const idVoice = window.ReadAssistVoice ? window.ReadAssistVoice.pick() : null;
             if (idVoice) {
                 currentUtterance.voice = idVoice;
             }

@@ -174,6 +174,18 @@ Endpoint yang dituju QR Code: `/scan/book/{qr_token}`
 
 > **Catatan TTS:** endpoint `translate.google.com/translate_tts` (`client=tw-ob`) adalah **implementasi prototipe/nonresmi**. Endpoint ini tidak didokumentasikan secara publik oleh Google dan dapat berubah atau tidak dapat diakses sewaktu-waktu tanpa pemberitahuan. Untuk produksi, pertimbangkan penyedia TTS resmi (Google Cloud TTS, Azure Speech, atau service internal) — lihat tabel [Konfigurasi](#konfigurasi) untuk `TTS_PROVIDER` dan `GOOGLE_TTS_URL`.
 
+Untuk jalur **Browser TTS**, aplikasi memilih voice perempuan Bahasa Indonesia secara otomatis bila tersedia di perangkat. Pengguna dapat menggantinya lewat menu **Aksesibilitas → Suara Bacaan**; pilihan disimpan di `localStorage` (`read_assist_tts_voice`). Jika perangkat hanya memiliki voice laki-laki (mis. `Microsoft Andika`), suara tetap laki-laki sampai voice perempuan dipasang atau sampai MP3 server dipakai.
+
+Agar **MP3 hasil generate** ber-suara perempuan tanpa biaya, pakai `TTS_PROVIDER=edge` (default). Provider ini memakai voice **`id-ID-GadisNeural`** dari Microsoft Edge TTS — gratis, tanpa API key, tanpa billing. Pasang dulu Python dan paketnya:
+
+```bash
+python -m pip install --upgrade "edge-tts>=7.4"
+```
+
+Versi `edge-tts` harus **≥ 7.4** karena Microsoft mewajibkan token `Sec-MS-GEC` v2 sejak Oktober 2026; versi lama (7.2.8) gagal dengan HTTP 403. Setelah itu jalankan **Ulang Generate Audio** — chunk MP3 lama sengaja dilewati saat generate biasa, jadi harus dihapus supaya diganti.
+
+Alternatif berbayar `TTS_PROVIDER=google_cloud` memakai `id-ID-Wavenet-A` dan membutuhkan `GOOGLE_CLOUD_TTS_KEY` + billing. Fallback terakhir `google` (`tw-ob`) tetap ada, tetapi **suara laki-laki** dan hanya dipakai bila key Google Cloud kosong pada provider tersebut.
+
 ---
 
 ## Aksesibilitas

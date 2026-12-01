@@ -3,9 +3,11 @@
 return [
     'timeout' => env('TTS_TIMEOUT', 120),
 
-    // Provider teks-ke-suara. Saat ini hanya 'google' yang didukung.
-    // Tentukan di sini agar mudah mengganti provider tanpa mengubah kode.
-    'provider' => env('TTS_PROVIDER', 'google'),
+    // Provider teks-ke-suara:
+    // - 'edge'         : GRATIS, tanpa API key, suara perempuan id-ID-GadisNeural (disarankan)
+    // - 'google_cloud' : resmi/berbayar, butuh GOOGLE_CLOUD_TTS_KEY
+    // - 'google'       : endpoint tw-ob nonresmi, suara laki-laki (fallback terakhir)
+    'provider' => env('TTS_PROVIDER', 'edge'),
 
     // Opsi khusus Google Translate TTS (endpoint tidak resmi).
     // Endpoint ini hanya punya satu suara per bahasa (tl=id = laki-laki) dan
@@ -28,5 +30,15 @@ return [
         'audio_encoding' => 'MP3',
         'speaking_rate' => (float) env('GOOGLE_CLOUD_TTS_RATE', 1.0),
         'max_chars' => (int) env('GOOGLE_CLOUD_TTS_MAX_CHARS', 4500),
+    ],
+
+    // Microsoft Edge TTS (gratis, tanpa API key/billing). Voice id-ID-GadisNeural
+    // adalah suara perempuan Bahasa Indonesia; ArdiNeural adalah yang laki-laki.
+    // Membutuhkan Python + paket `edge-tts>=7.4` (token Sec-MS-GEC v2).
+    'edge' => [
+        'python' => env('EDGE_TTS_PYTHON', 'python'),
+        'voice' => env('EDGE_TTS_VOICE', 'id-ID-GadisNeural'),
+        'rate' => env('EDGE_TTS_RATE', '+0%'),
+        'max_chars' => (int) env('EDGE_TTS_MAX_CHARS', 2000),
     ],
 ];

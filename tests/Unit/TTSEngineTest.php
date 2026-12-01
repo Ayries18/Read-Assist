@@ -150,4 +150,59 @@ class TTSEngineTest extends TestCase
         $this->assertSame('CLOUD-ACLOUD-BCLOUD-C', (string) file_get_contents($output));
         $this->assertSame([], glob($this->tmpDir.'/tmp_*'));
     }
+
+    public function test_provider_edge_menyimpan_mp3_dan_memotong_kalimat_panjang(): void
+    {
+        config()->set('tts.provider', 'edge');
+        config()->set('tts.edge.max_chars', 40);
+
+        $tts = new EdgeRecordingTTSEngine($this->mockHttpClient());
+        $output = $this->tmpDir.'/edge_0001.mp3';
+
+        $this->assertTrue($tts->generateSentence(str_repeat('kalimat yang cukup panjang untuk dipecah ', 3), $output, 1));
+        $this->assertSame('MP3-PEREMPUAN-EDGEMP3-PEREMPUAN-EDGEMP3-PEREMPUAN-EDGE', (string) file_get_contents($output));
+        $this->assertCount(3, $tts->downloaded);
+        $this->assertSame([], glob($this->tmpDir.'/tmp_*'));
+    }
+
+    public function test_provider_edge_tidak_jatuh_ke_google_saat_gagal(): void
+    {
+        config()->set('tts.provider', 'edge');
+
+        $tts = new EdgeRecordingTTSEngine($this->mockHttpClient());
+        $tts->fail = true;
+        $output = $this->tmpDir.'/edge_gagal.mp3';
+
+        $this->assertFalse($tts->generateSentence('Halo dunia', $output, 1));
+        $this->assertFileDoesNotExist($output);
+    }
+
+    private function mockHttpClient(): Client
+    {
+        return new Client(['handler' => HandlerStack::create(new MockHandler([])), 'timeout' => 30]);
+    }
+}
+
+/**
+ * Substitut CLI edge-tts supaya tes tidak bergantung pada jaringan/Python.
+ */
+class EdgeRecordingTTSEngine extends TTSEngine
+{
+    public bool $fail = false;
+
+    /** @var array<int, array{0: string, 1: string}> */
+    public array $downloaded = [];
+
+    protected function downloadEdgeTts(string $text, string $outputPath): bool
+    {
+        $this->downloaded[] = [$text, $outputPath];
+
+        if ($this->fail) {
+            return false;
+        }
+
+        file_put_contents($outputPath, 'MP3-PEREMPUAN-EDGE');
+
+        return true;
+    }
 }
