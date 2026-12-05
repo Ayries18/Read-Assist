@@ -1052,7 +1052,6 @@
             if (idVoice) {
                 currentUtterance.voice = idVoice;
             }
-
             currentUtterance.onstart = function() {
                 updateAudioButtons();
             };
@@ -1080,6 +1079,21 @@
                     speakNext();
                 }
             };
+
+            const utteranceToSpeak = currentUtterance;
+            if (!idVoice && window.ReadAssistVoice) {
+                // Voice (terutama voice online) kadang belum terdaftar saat
+                // klik pertama. Tunggu sebentar agar kalimat tidak dibacakan
+                // dengan voice bawaan yang laki-laki.
+                window.ReadAssistVoice.whenReady(function (voice) {
+                    if (voice) utteranceToSpeak.voice = voice;
+                    if (isSpeaking && !isPaused && currentUtterance === utteranceToSpeak) {
+                        window.speechSynthesis.resume();
+                        window.speechSynthesis.speak(utteranceToSpeak);
+                    }
+                });
+                return;
+            }
 
             window.speechSynthesis.resume();
             window.speechSynthesis.speak(currentUtterance);

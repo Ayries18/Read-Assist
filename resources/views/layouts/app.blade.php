@@ -61,11 +61,15 @@
             const PREF_KEY = 'read_assist_tts_voice';
             const FEMALE_HINTS = [
                 'female', 'perempuan', 'wanita', 'putri', 'sari', 'ayu', 'dewi',
-                'nadia', 'sinta', 'wulan', 'citra', 'maya', 'laras', 'gita',
-                'google indonesia', 'google bahasa indonesia', 'aria', 'zira',
-                'jenny', 'samantha', 'victoria', 'fiona', 'serena'
+                'gadis', 'damayanti', 'nadia', 'sinta', 'wulan', 'citra', 'maya',
+                'laras', 'gita', 'google indonesia', 'google bahasa indonesia',
+                'indonesian female', 'aria', 'zira', 'jenny', 'samantha',
+                'victoria', 'fiona', 'serena'
             ];
-            const MALE_HINTS = ['male', 'laki', 'andika', 'rizky', 'dimas', 'budi', 'agung'];
+            const MALE_HINTS = [
+                'male', 'laki', 'andika', 'ardi', 'rizky', 'dimas', 'budi',
+                'agung', 'arif', 'david', 'mark', 'fred', 'alex'
+            ];
 
             function get() {
                 try { return localStorage.getItem(PREF_KEY) || ''; } catch (e) { return ''; }
@@ -97,17 +101,70 @@
                 return (window.speechSynthesis.getVoices() || []).filter(isIndonesian);
             }
 
+            function voiceId(voice) {
+                return voice ? (voice.voiceURI || voice.name || '') : '';
+            }
+
+            function bestFemale() {
+                return available().find(isFemale) || null;
+            }
+
+            // Muat daftar voice sedini mungkin. Di Chrome/Edge daftar voice
+            // (terutama voice online seperti "Google Bahasa Indonesia") bisa
+            // baru muncul setelah event voiceschanged.
+            function prime() {
+                if (!('speechSynthesis' in window)) return;
+                try { window.speechSynthesis.getVoices(); } catch (e) {}
+            }
+
+            // Buang preferensi lama yang laki-laki supaya suara kembali perempuan
+            // tanpa pengguna harus memilih ulang.
+            function sanitizeSaved() {
+                const saved = get();
+                if (!saved) return;
+                const voices = available();
+                if (!voices.length) return;
+                const match = voices.find((voice) => voiceId(voice) === saved);
+                if (!match || !isFemale(match)) {
+                    try { localStorage.removeItem(PREF_KEY); } catch (e) {}
+                }
+            }
+
             function pick() {
                 const voices = available();
                 if (!voices.length) return null;
 
+                sanitizeSaved();
+
                 const saved = get();
                 if (saved) {
-                    const match = voices.find((voice) => (voice.voiceURI || voice.name) === saved);
-                    if (match) return match;
+                    const match = voices.find((voice) => voiceId(voice) === saved);
+                    if (match && isFemale(match)) return match;
                 }
 
-                return voices.find(isFemale) || voices[0] || null;
+                // Selalu utamakan voice perempuan. Voice laki-laki hanya dipakai
+                // kalau perangkat benar-benar tidak punya voice perempuan id-ID.
+                return bestFemale() || voices.find((voice) => {
+                    const haystack = `${voice.name || ''} ${voice.voiceURI || ''}`.toLowerCase();
+                    return !MALE_HINTS.some((hint) => haystack.includes(hint));
+                }) || null;
+            }
+
+            // Jalankan callback setelah daftar voice siap (maks. 2 detik),
+            // sehingga kalimat pertama tidak jatuh ke voice bawaan yang laki-laki.
+            function whenReady(callback, timeoutMs) {
+                if (available().length) {
+                    callback(pick());
+                    return;
+                }
+                let done = false;
+                const finish = function () {
+                    if (done) return;
+                    done = true;
+                    callback(pick());
+                };
+                window.addEventListener('readassist:voiceschanged', finish, { once: true });
+                window.setTimeout(finish, timeoutMs || 2000);
             }
 
             function describe(voice) {
@@ -117,6 +174,8 @@
             }
 
             function notify() {
+                prime();
+                sanitizeSaved();
                 window.dispatchEvent(new Event('readassist:voiceschanged'));
             }
 
@@ -128,10 +187,16 @@
                 isIndonesian: isIndonesian,
                 isFemale: isFemale,
                 available: available,
+                bestFemale: bestFemale,
                 pick: pick,
+                whenReady: whenReady,
                 describe: describe,
+                prime: prime,
                 refresh: notify
             };
+
+            prime();
+            sanitizeSaved();
 
             if ('speechSynthesis' in window) {
                 if (typeof window.speechSynthesis.addEventListener === 'function') {
@@ -140,6 +205,7 @@
                     window.speechSynthesis.onvoiceschanged = notify;
                 }
             }
+            window.addEventListener('load', prime);
         })();
     </script>
     @php
@@ -318,8 +384,7 @@
                                     <span class="accessibility-control-desc">Status: <strong id="nav-voice-lbl">Otomatis (perempuan)</strong></span>
                                 </div>
                             </div>
-                            <select id="nav-voice-select" class="w-full mt-2 rounded-lg border border-black/20 bg-black/5 px-2 py-1.5 text-xs text-slate-800" aria-label="Pilih suara pembaca Bahasa Indonesia"></select>
-                            <p id="nav-voice-hint" class="accessibility-help-text" style="display: none;">Tidak ada voice perempuan Bahasa Indonesia di perangkat ini. Suara tetap laki-laki sampai voice perempuan dipasang atau MP3 hasil generate dipakai.</p>
+                            <p id="nav-voice-hint" class="accessibility-help-text" style="display: none;">Perangkat ini belum punya voice perempuan Bahasa Indonesia. Suara perempuan otomatis dipakai saat MP3 hasil generate tersedia.</p>
                         </div>
 
                         <p class="accessibility-help-text">
@@ -573,8 +638,7 @@
                         <span class="accessibility-control-desc">Status: <strong id="voice-lbl">Otomatis (perempuan)</strong></span>
                     </div>
                 </div>
-                <select id="voice-select" class="w-full mt-2 rounded-lg border border-black/20 bg-black/5 px-2 py-1.5 text-xs text-slate-800" aria-label="Pilih suara pembaca Bahasa Indonesia"></select>
-                <p id="voice-hint" class="accessibility-help-text" style="display: none;">Tidak ada voice perempuan Bahasa Indonesia di perangkat ini. Suara tetap laki-laki sampai voice perempuan dipasang atau MP3 hasil generate dipakai.</p>
+                <p id="voice-hint" class="accessibility-help-text" style="display: none;">Perangkat ini belum punya voice perempuan Bahasa Indonesia. Suara perempuan otomatis dipakai saat MP3 hasil generate tersedia.</p>
             </div>
 
             <p class="accessibility-help-text">

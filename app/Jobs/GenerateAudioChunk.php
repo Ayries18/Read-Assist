@@ -32,7 +32,10 @@ class GenerateAudioChunk implements ShouldQueue
 
     public int $chunkIndex;
 
-    public int $timeout = 600;
+    // Satu chunk berisi 200 kalimat. Dengan Edge TTS ±5 detik/kalimat,
+    // satu chunk bisa ±1000 detik; timeout 600 membuat job dibunuh sebelum
+    // selesai (MaxAttemptsExceeded). 1800 memberi ruang aman.
+    public int $timeout = 1800;
 
     public int $tries = 1;
 

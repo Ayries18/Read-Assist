@@ -690,8 +690,25 @@
             }
         };
 
-        window.speechSynthesis.resume();
-        if (isFirst) {
+        const utteranceToSpeak = currentUtterance;
+
+        function startUtterance() {
+            if (isSpeaking && !isPaused && currentUtterance === utteranceToSpeak) {
+                window.speechSynthesis.resume();
+                window.speechSynthesis.speak(utteranceToSpeak);
+            }
+        }
+
+        if (!idVoice && window.ReadAssistVoice) {
+            // Voice (terutama voice online) kadang belum terdaftar saat klik
+            // pertama. Tunggu sebentar agar tidak jatuh ke voice laki-laki.
+            window.ReadAssistVoice.whenReady(function (voice) {
+                if (voice) utteranceToSpeak.voice = voice;
+                if (isFirst) startUtterance();
+                else setTimeout(startUtterance, 50);
+            });
+        } else if (isFirst) {
+            window.speechSynthesis.resume();
             window.speechSynthesis.speak(currentUtterance);
         } else {
             setTimeout(() => {
