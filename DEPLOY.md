@@ -275,6 +275,30 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://readassist.web-id.id/
 
 Lalu diagnose dari `~/public_html/error_log` dan `~/Read-Assist/storage/logs/laravel.log`.
 
+### 6d. Queue worker untuk Edge TTS
+
+Host produksi menonaktifkan `proc_open` lewat `disable_functions`, sedangkan
+Edge TTS memanggil Python `edge-tts` lewat `Symfony\Process`. Jalankan worker
+lewat wrapper yang mengaktifkan `proc_open` hanya untuk proses itu:
+
+```bash
+cd ~/Read-Assist-App/Read-Assist   # atau ~/Read-Assist pada layout datar
+bash scripts/queue-worker.sh
+```
+
+Jangan memakai `php artisan queue:work` langsung saat `TTS_PROVIDER=edge`:
+provider `edge` sengaja tidak fallback ke suara laki-laki, sehingga tanpa
+`proc_open` semua kalimat akan ditandai gagal.
+
+Prasyarat: Python 3.9+ dan paket `edge-tts`. Pada host ini virtualenv berada di
+`~/.venvs/edge-tts`, dan `.env` memuat:
+
+```dotenv
+TTS_PROVIDER=edge
+EDGE_TTS_PYTHON=/home/<user>/.venvs/edge-tts/bin/python
+EDGE_TTS_VOICE=id-ID-GadisNeural
+```
+
 ---
 
 ## 7. Manifest deployment
