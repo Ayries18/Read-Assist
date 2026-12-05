@@ -487,10 +487,12 @@ class AudioBukuTest extends TestCase
 
         $this->withSession([
             'qr_restricted_token' => $book->qr_token,
+            'qr_strict' => true,
         ])->get("/scan/book/{$book->qr_token}");
 
         $response = $this->withSession([
             'qr_restricted_token' => $book->qr_token,
+            'qr_strict' => true,
         ])->get("/progress/{$book->id}");
 
         $response->assertStatus(200);
@@ -503,10 +505,12 @@ class AudioBukuTest extends TestCase
 
         $this->withSession([
             'qr_restricted_token' => $scannedBook->qr_token,
+            'qr_strict' => true,
         ])->get("/scan/book/{$scannedBook->qr_token}");
 
         $response = $this->withSession([
             'qr_restricted_token' => $scannedBook->qr_token,
+            'qr_strict' => true,
         ])->get("/progress/{$otherBook->id}");
 
         $response->assertRedirect("/katalog-audio/{$scannedBook->id}");
@@ -519,10 +523,12 @@ class AudioBukuTest extends TestCase
 
         $this->withSession([
             'qr_restricted_token' => $scannedBook->qr_token,
+            'qr_strict' => true,
         ])->get("/scan/book/{$scannedBook->qr_token}");
 
         $response = $this->withSession([
             'qr_restricted_token' => $scannedBook->qr_token,
+            'qr_strict' => true,
         ])->post("/progress/sync/{$otherBook->id}", [
             'sentence_index' => 10,
             'completed' => false,

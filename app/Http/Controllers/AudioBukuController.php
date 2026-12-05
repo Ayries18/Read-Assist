@@ -609,8 +609,9 @@ class AudioBukuController extends Controller
     {
         $audioBook = AudioBuku::where('qr_token', $slug)->firstOrFail();
 
-        session(['qr_restricted_token' => $slug]);
-
+        // Jangan mengunci sesi di sini. Halaman ini juga dibuka dari katalog
+        // ("Dengar"), sehingga mengunci di sini membuat pengguna tidak bisa
+        // kembali ke katalog. Penguncian hanya dilakukan lewat scan QR asli.
         return view('audio-books.play', compact('audioBook') + ['seo' => SeoBuilder::book($audioBook)]);
     }
 
@@ -662,7 +663,10 @@ class AudioBukuController extends Controller
                 ->header('Cache-Control', 'no-cache, no-store, must-revalidate');
         }
 
-        session(['qr_restricted_token' => $book->qr_token]);
+        session([
+            'qr_restricted_token' => $book->qr_token,
+            'qr_strict' => true,
+        ]);
 
         $qrUrl = $this->buildQrUrl($book);
 

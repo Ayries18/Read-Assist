@@ -6,7 +6,7 @@
             $qrUrl = \App\Http\Controllers\AudioBukuController::buildQrUrl($book);
         }
     @endphp
-    @if (!session()->has('qr_restricted_token') || session()->has('auth_role'))
+    @if (!session('qr_strict') || session()->has('auth_role'))
     <div class="mb-8">
         <a href="/katalog-audio" class="text-slate-400 font-medium text-sm inline-flex items-center gap-2">
             ← Kembali ke Katalog
@@ -277,7 +277,7 @@
             @endif
         </div>
 
-        @if (!session()->has('qr_restricted_token') || session()->has('auth_role'))
+        @if (!session('qr_strict') || session()->has('auth_role'))
         <!-- Right Side: QR Code -->
         <div class="flex flex-col gap-7">
             <div class="card border shadow-sm p-6 text-center flex flex-col items-center card--soft reader-empty-panel">
