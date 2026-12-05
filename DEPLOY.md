@@ -114,7 +114,7 @@ npm run build
 ```bash
 # 1. Repo lokal bersih dan test hijau
 git status --porcelain          # harus kosong
-php artisan test                # 48/48
+php artisan test                # 69/69
 vendor/bin/pint --test
 
 # 2. Aset front-end dibangun bila ada perubahan CSS/JS

@@ -28,7 +28,8 @@ class AudioBukuTest extends TestCase
                 ->assertHeader('Content-Type', 'application/javascript')
                 ->assertHeader('Pragma', 'no-cache')
                 ->assertHeader('CDN-Cache-Control', 'no-store')
-                ->assertSee('addEventListener', false);
+                ->assertSee('addEventListener', false)
+                ->assertSee("indexOf('/storage/audio/')", false);
 
             $cacheControl = $response->headers->get('Cache-Control');
             $this->assertStringContainsString('no-cache', $cacheControl);
