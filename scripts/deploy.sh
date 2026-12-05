@@ -106,6 +106,11 @@ banner
 git -C "$APP_DIR" rev-parse --git-dir >/dev/null 2>&1 \
   || abort "bukan folder git" "rev-parse --git-dir gagal di $APP_DIR."
 
+# Sebagian host cPanel memakai .user.ini dan tidak punya php.ini. Catat kondisi
+# awal agar pemeriksaan akhir hanya menuntut php.ini bila memang ada.
+PHP_INI_BEFORE=0
+if [ -f "$DOC_DIR/php.ini" ]; then PHP_INI_BEFORE=1; fi
+
 # --- 1. Git safety -----------------------------------------------------------
 
 step "Git safety"
@@ -241,11 +246,17 @@ done
 [ -z "$BROKEN" ] || abort "symlink rusak" " Rusak:$BROKEN"
 
 [ -d "$DOC_DIR/.well-known" ] || abort ".well-known hilang" "Renewal SSL akan gagal. Pulihkan dari backup cPanel."
-[ -f "$DOC_DIR/php.ini" ]      || abort "php.ini hilang" "Pulihkan dari backup cPanel."
+if [ "$PHP_INI_BEFORE" = "1" ]; then
+  [ -f "$DOC_DIR/php.ini" ] || abort "php.ini hilang" "Pulihkan dari backup cPanel."
+fi
 
 ok "document root sinkron"
 ok "symlink build, storage, favicon.ico valid"
-ok "berkas cPanel (.well-known, php.ini) utuh"
+if [ "$PHP_INI_BEFORE" = "1" ]; then
+  ok "berkas cPanel (.well-known, php.ini) utuh"
+else
+  ok "berkas cPanel (.well-known) utuh; host ini memakai .user.ini"
+fi
 
 # --- 5. Ringkasan ------------------------------------------------------------
 

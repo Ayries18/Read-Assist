@@ -123,8 +123,8 @@ npm run build
 # 3. Lihat rencana sinkronisasi di server, tanpa writes
 ssh readassist 'cd ~/Read-Assist && git pull --ff-only && bash scripts/deploy-public.sh --dry-run'
 
-# 4. Pastikan .well-known dan php.ini masih ada sebelum mulai
-ssh readassist 'ls -d ~/public_html/.well-known && ls ~/public_html/php.ini'
+# 4. Pastikan .well-known masih ada (php.ini tidak ada di semua host)
+ssh readassist 'ls -d ~/public_html/.well-known'
 ```
 
 - [ ] `git status` bersih, tidak ada perubahan belum ter-commit
@@ -185,7 +185,7 @@ Yang harus terpenuhi:
 - [ ] 12 berkas lolos `cmp` byte-per-byte (`index.php`, `.htaccess`, `.user.ini`, aset logo/favicon)
 - [ ] 3 symlink valid: `build`, `storage`, `favicon.ico`
 - [ ] Seluruh aset rujukan `build/manifest.json` ada
-- [ ] `.well-known`, `php.ini`, `error_log` masih ada
+- [ ] `.well-known` masih ada (dan `php.ini` bila host memakainya), `error_log` utuh
 - [ ] Health check: `/`, `/login`, `/register`, `/katalog-audio` semuanya 200
 - [ ] `error_log` tidak bertambah baris error hari ini
 
@@ -327,9 +327,14 @@ ssh readassist 'grep -c "RewriteRule.*index.php" ~/public_html/.htaccess'   # ha
 
 ### Bila deploy ditolak: protected file
 
-`deploy-public.sh` berhenti sebelum menyalin apa pun bila `.well-known` atau
-`php.ini` tidak ada di document root. Almost always berarti `DOC_DIR` salah, bukan
-repo rusak. Periksa `DOC_DIR` sebelum memaksa.
+`deploy-public.sh` berhenti sebelum menyalin apa pun bila `.well-known` tidak
+ada di document root, atau bila `public/` di repo memuat nama protected.
+`.well-known` yang hilang hampir selalu berarti `DOC_DIR` salah, bukan repo
+rusak. Periksa `DOC_DIR` sebelum memaksa.
+
+`php.ini` hanya ada di sebagian host cPanel. Host yang memakai `.user.ini`
+dilewati dengan catatan, bukan digagalkan. Bila `php.ini` memang ada, script
+tetap mewajibkannya utuh setelah sinkronisasi.
 
 ### Bila deploy ditolak: Git Safety
 

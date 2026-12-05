@@ -300,6 +300,7 @@ head1 "2. Proteksi berkas cPanel"
 
 # Nama di document root yang dipastikan milik cPanel dan harus bertahan.
 PROTECTED_PRESENT=()
+PHP_INI_PRESENT=0
 for n in "${PROTECTED_NAMES[@]}"; do
   if [ -e "$DOC_DIR/$n" ] || [ -L "$DOC_DIR/$n" ]; then
     PROTECTED_PRESENT+=("$n")
@@ -309,10 +310,18 @@ done
 # Wajib ada untuk hosting cPanel. Bila hilang, jangan lanjut: mungkin document
 # root salah, dan melanjutkan berisiko merusak renewal SSL.
 [ -d "$DOC_DIR/.well-known" ] || die ".well-known tidak ada di document root. Hentikan deploy: cek bahwa DOC_DIR benar."
-[ -f "$DOC_DIR/php.ini" ]      || die "php.ini tidak ada di document root. Hentikan deploy: cek bahwa DOC_DIR benar."
 
 ok ".well-known ada dan akan dilindungi"
-ok "php.ini ada dan akan dilindungi"
+
+# php.ini hanya ada di sebagian host cPanel; host lain memakai .user.ini yang
+# dikelola repo. Bila php.ini memang ada, ia wajib bertahan. Bila tidak ada,
+# jangan gagal — cukup catat, karena bukan tanda DOC_DIR salah.
+if [ -f "$DOC_DIR/php.ini" ]; then
+  PHP_INI_PRESENT=1
+  ok "php.ini ada dan akan dilindungi"
+else
+  note "php.ini tidak ada di document root (host ini memakai .user.ini); dilewati"
+fi
 if [ -e "$DOC_DIR/error_log" ]; then ok "error_log ada dan akan dilindungi"; fi
 note "protected: ${PROTECTED_NAMES[*]}"
 
@@ -527,14 +536,20 @@ fi
 
 # Protected harus masih utuh SETELAH semua operasi.
 head1 "7. Proteksi cPanel pasca-sinkronisasi"
-for n in ".well-known" "php.ini"; do
-  if [ -e "$DOC_DIR/$n" ]; then
-    ok "$n masih ada"
+if [ -e "$DOC_DIR/.well-known" ]; then
+  ok ".well-known masih ada"
+else
+  err ".well-known HILANG!_RESTORE SEGERA dari backup cPanel"
+  FAILURES=$((FAILURES+1))
+fi
+if [ "$PHP_INI_PRESENT" = "1" ]; then
+  if [ -e "$DOC_DIR/php.ini" ]; then
+    ok "php.ini masih ada"
   else
-    err "$n HILANG!_RESTORE SEGERA dari backup cPanel"
+    err "php.ini HILANG!_RESTORE SEGERA dari backup cPanel"
     FAILURES=$((FAILURES+1))
   fi
-done
+fi
 [ -e "$DOC_DIR/error_log" ] && ok "error_log masih ada"
 
 # --- 8. Health check ---------------------------------------------------------
