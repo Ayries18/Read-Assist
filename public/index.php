@@ -10,40 +10,55 @@ define('LARAVEL_START', microtime(true));
 | Document Root
 |--------------------------------------------------------------------------
 |
-| Front controller ini dilayani dari dua lokasi berbeda, jadi lokasi folder
-| aplikasi harus ditentukan dulu:
+| Front controller ini dilayani dari beberapa lokasi berbeda, jadi lokasi
+| folder aplikasi harus ditentukan dulu:
 |
 |   1. Pengembangan lokal
 |      Document root = Read-Assist/public
 |      Folder aplikasi = __DIR__.'/..'
 |
-|   2. Hosting cPanel
+|   2. Hosting cPanel (layout datar)
 |      Document root = ~/public_html
 |      Folder aplikasi = ~/Read-Assist
 |
-| Perhatikan bahwa pada layout cPanel folder aplikasi adalah SAUDARA sejajar
-| dari document root, bukan anaknya. Jadi jalurnya dirname(__DIR__).'/Read-Assist'
-| dan BUKAN __DIR__.'/Read-Assist' yang menunjuk direktori kosong di dalam
-| document root.
+|   3. Hosting cPanel (layout bertingkat)
+|      Document root = ~/public_html
+|      Folder aplikasi = ~/Read-Assist-App/Read-Assist
 |
-| Satu berkas ini dipakai untuk kedua layout supaya deploy-public.sh bisa
+| Pada layout cPanel folder aplikasi adalah SAUDARA sejajar dari document
+| root, bukan anaknya. Karena itu kandidat dicoba satu per satu sampai ada
+| folder yang berisi vendor/autoload.php dan bootstrap/app.php.
+|
+| Satu berkas ini dipakai untuk semua layout supaya deploy-public.sh bisa
 | menyalin apa adanya tanpa perlu menyunting file di server.
 |
 */
 
-$appBase = __DIR__.'/..';
+$appCandidates = [
+    __DIR__.'/..',                                   // lokal: app/public
+    dirname(__DIR__).'/Read-Assist',                 // cPanel datar
+    dirname(__DIR__).'/Read-Assist-App/Read-Assist', // cPanel bertingkat
+];
 
-if (! is_file($appBase.'/vendor/autoload.php')) {
-    $appBase = dirname(__DIR__).'/Read-Assist';
+$appBase = null;
+
+foreach ($appCandidates as $candidate) {
+    if (is_file($candidate.'/vendor/autoload.php') && is_file($candidate.'/bootstrap/app.php')) {
+        $appBase = $candidate;
+        break;
+    }
 }
 
-if (! is_file($appBase.'/vendor/autoload.php') || ! is_file($appBase.'/bootstrap/app.php')) {
+if ($appBase === null) {
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     echo "Read-Assist: folder aplikasi tidak ditemukan di document root ini.\n";
     echo 'Document root : '.__DIR__."\n";
-    echo ' Dicoba        : '.__DIR__.'/..'."\n";
-    echo ' Dicoba        : '.dirname(__DIR__).'/Read-Assist'."\n";
+
+    foreach ($appCandidates as $candidate) {
+        echo ' Dicoba        : '.$candidate."\n";
+    }
+
     echo ' Perbaiki dengan: bash scripts/deploy-public.sh';
 
     exit;
