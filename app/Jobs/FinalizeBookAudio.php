@@ -55,13 +55,20 @@ class FinalizeBookAudio implements ShouldQueue
         }
 
         $audioDir = $plan->audioDir($bookId);
-        $totalSentences = $plan->totalSentencesOf($saved);
+        $sentences = array_values($saved['sentences'] ?? []);
+        $totalRawSentences = $plan->totalSentencesOf($saved);
         $storagePath = Storage::disk('public')->path($audioDir);
 
         $sentenceFiles = [];
+        $speakableTotal = 0;
         $available = 0;
 
-        for ($index = 1; $index <= $totalSentences; $index++) {
+        for ($index = 1; $index <= $totalRawSentences; $index++) {
+            if (isset($sentences[$index - 1]) && ! TTSEngine::isSpeakable((string) $sentences[$index - 1])) {
+                continue;
+            }
+
+            $speakableTotal++;
             $path = $storagePath.DIRECTORY_SEPARATOR.$plan->sentenceFileName($index);
             $sentenceFiles[] = $path;
 
@@ -80,9 +87,9 @@ class FinalizeBookAudio implements ShouldQueue
             return;
         }
 
-        if ($available < $totalSentences) {
+        if ($available < $speakableTotal) {
             $this->audioBook->update([
-                'audio_message' => "Menggabungkan audio ({$available} dari {$totalSentences} kalimat tersedia)...",
+                'audio_message' => "Menggabungkan audio ({$available} dari {$speakableTotal} kalimat tersedia)...",
             ]);
         } else {
             $this->audioBook->update([
@@ -103,16 +110,16 @@ class FinalizeBookAudio implements ShouldQueue
             return;
         }
 
-        $missingCount = $totalSentences - $available;
+        $missingCount = $speakableTotal - $available;
         $isPartial = $missingCount > 0;
 
         $this->audioBook->update([
             'file_audio' => $audioDir.'/full.mp3',
             'audio_status' => $isPartial ? 'partial' : 'completed',
-            'audio_progress' => $isPartial ? (int) round(($available / $totalSentences) * 100) : 100,
+            'audio_progress' => $isPartial ? (int) round(($available / max(1, $speakableTotal)) * 100) : 100,
             'current_chunk' => $plan->totalChunksOf($saved),
             'audio_message' => $isPartial
-                ? "Selesai sebagian: {$missingCount} dari {$totalSentences} kalimat gagal disintesis."
+                ? "Selesai sebagian: {$missingCount} dari {$speakableTotal} kalimat gagal disintesis."
                 : 'Selesai.',
         ]);
 

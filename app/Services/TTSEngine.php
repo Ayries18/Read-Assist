@@ -418,6 +418,11 @@ class TTSEngine
         }
     }
 
+    public static function isSpeakable(string $text): bool
+    {
+        return (bool) preg_match('/[\p{L}\p{N}]/u', $text);
+    }
+
     public static function splitSentences(string $text, string $title = 'Buku'): array
     {
         $ideLen = (int) config('tts.google.ide_chars', 150);
@@ -435,7 +440,7 @@ class TTSEngine
             $parts = preg_split('/(?<=[.!?])\s+/', $trimmed);
             foreach ($parts as $part) {
                 $part = trim($part);
-                if ($part === '') {
+                if ($part === '' || ! self::isSpeakable($part)) {
                     continue;
                 }
 
@@ -447,13 +452,13 @@ class TTSEngine
                         if (mb_strlen($candidate) <= $ideLen) {
                             $buf = $candidate;
                         } else {
-                            if ($buf !== '') {
+                            if ($buf !== '' && self::isSpeakable($buf)) {
                                 $sentences[] = $buf;
                             }
                             $buf = $word;
                         }
                     }
-                    if ($buf !== '') {
+                    if ($buf !== '' && self::isSpeakable($buf)) {
                         $sentences[] = $buf;
                     }
                 } else {

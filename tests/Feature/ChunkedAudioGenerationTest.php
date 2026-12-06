@@ -223,6 +223,48 @@ class ChunkedAudioGenerationTest extends TestCase
         );
     }
 
+    public function test_split_sentences_mengabaikan_baris_tanda_baca_saja()
+    {
+        $text = "Bab Satu.\n:\n---\n...\nKalimat nyata kedua.";
+        $sentences = TTSEngine::splitSentences($text, 'Buku Uji');
+
+        $this->assertSame([
+            'Membaca buku: Buku Uji.',
+            'Bab Satu.',
+            'Kalimat nyata kedua.',
+        ], $sentences);
+    }
+
+    public function test_finalisasi_completed_saat_hanya_tanda_baca_kosong_yang_tanpa_mp3()
+    {
+        $book = AudioBuku::factory()->create();
+        $plan = $this->bindPlan(new AudioChunkPlan(5));
+
+        $plan->save($book->id, [
+            'Kalimat satu.',
+            ':',
+            'Kalimat dua.',
+            '---',
+        ]);
+
+        $directory = $this->sentenceDirectory($plan, $book->id);
+        File::ensureDirectoryExists($directory);
+
+        file_put_contents($directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName(1), 'FAKE-MP3-1-');
+        file_put_contents($directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName(2), '');
+        file_put_contents($directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName(3), 'FAKE-MP3-3-');
+        file_put_contents($directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName(4), '');
+
+        (new FinalizeBookAudio($book))->handle($this->tts, $plan);
+
+        $fresh = $book->fresh();
+
+        $this->assertSame('completed', $fresh->audio_status);
+        $this->assertSame(100, (int) $fresh->audio_progress);
+        $this->assertSame("audio/{$book->id}/full.mp3", $fresh->file_audio);
+        $this->assertSame('Selesai.', $fresh->audio_message);
+    }
+
     private function bindPlan(AudioChunkPlan $plan): AudioChunkPlan
     {
         $this->app->instance(AudioChunkPlan::class, $plan);

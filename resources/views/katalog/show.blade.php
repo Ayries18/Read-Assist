@@ -66,7 +66,7 @@
                             <span class="text-xs text-slate-600 uppercase font-bold block mb-1">Status Audio</span>
                             @php
                                 $metaAudioStatus = match ($book->audio_status) {
-                                    'completed' => ['Selesai', '#16a34a'],
+                                    'completed' => ['Siap', '#16a34a'],
                                     'partial' => ['Sebagian', '#b45309'],
                                     'failed' => ['Gagal', '#dc2626'],
                                     'processing' => ['Diproses', '#b8860b'],
@@ -228,7 +228,7 @@
                                 @if ($book->audio_status === 'partial')
                                     <span id="audio-status-badge" class="badge badge-sm bg-black/5 border" style="color: #b45309; border-color: #f59e0b;">Sebagian</span>
                                 @else
-                                    <span id="audio-status-badge" class="badge badge-sm bg-black/5 border" style="color: #16a34a; border-color: #16a34a;">Selesai</span>
+                                    <span id="audio-status-badge" class="badge badge-sm bg-black/5 border" style="color: #16a34a; border-color: #16a34a;">Siap</span>
                                 @endif
                             </div>
 
@@ -609,7 +609,7 @@
                 const badge = el('audio-status-badge');
                 const metaStatus = el('meta-audio-status');
                 const metaLabels = {
-                    completed: ['Selesai', '#16a34a'],
+                    completed: ['Siap', '#16a34a'],
                     partial: ['Sebagian', '#b45309'],
                     failed: ['Gagal', '#dc2626'],
                     processing: ['Diproses', '#b8860b'],
@@ -627,7 +627,7 @@
                             badge.style.color = '#b45309';
                             badge.style.borderColor = '#f59e0b';
                         } else {
-                            badge.innerText = 'Selesai';
+                            badge.innerText = 'Siap';
                             badge.style.color = '#16a34a';
                             badge.style.borderColor = '#16a34a';
                         }

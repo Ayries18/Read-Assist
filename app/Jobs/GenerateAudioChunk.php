@@ -84,6 +84,10 @@ class GenerateAudioChunk implements ShouldQueue
         // jadi kalimat yang dilewati di bawah tidak boleh dihitung dua kali.
 
         foreach ($sentences as $offset => $sentence) {
+            if (! TTSEngine::isSpeakable((string) $sentence)) {
+                continue;
+            }
+
             $index = $startIndex + $offset;
             $path = $directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName($index);
 
