@@ -556,8 +556,8 @@
         </div>
     </div>
 
-    @if (!($book->audio_status === 'completed' && $book->file_audio && $book->file_audio !== 'tts'))
     <script>
+    @if (!(in_array($book->audio_status, ['completed', 'partial']) && $book->file_audio && $book->file_audio !== 'tts'))
         // ── Status pembuatan audio (single source of truth: server) ──
         // Badge, progress bar, persentase, dan teks "Bagian X/Y" selalu mengikuti
         // nilai dari GET /audio-progress/{id}. Polling tidak lagi berhenti hanya
@@ -585,6 +585,10 @@
             }
 
             function activateGeneratedPlayer() {
+                if (el('generated-audio-player')) {
+                    return;
+                }
+
                 try {
                     if (typeof isSpeaking !== 'undefined' && isSpeaking && typeof stopTTS === 'function') {
                         stopTTS();
@@ -714,9 +718,12 @@
             };
 
             document.addEventListener('DOMContentLoaded', function () {
-                schedulePoll(1000);
+                if (!el('generated-audio-player')) {
+                    schedulePoll(1000);
+                }
             });
         })();
+    @endif
 
         // Realtime & Localized Upload Time Formatter
         document.addEventListener('DOMContentLoaded', function () {
@@ -1484,5 +1491,4 @@
             window.speechSynthesis.cancel();
         });
     </script>
-    @endif
 @endsection
