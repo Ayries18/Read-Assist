@@ -377,16 +377,6 @@
                             <button id="nav-btn-speech" class="accessibility-toggle-btn" type="button">Aktifkan</button>
                         </div>
 
-                        <div class="accessibility-control-group">
-                            <div class="accessibility-control-row accessibility-control-row--stacked">
-                                <div>
-                                    <span class="accessibility-control-title">Suara Bacaan</span>
-                                    <span class="accessibility-control-desc">Status: <strong id="nav-voice-lbl">Otomatis (perempuan)</strong></span>
-                                </div>
-                            </div>
-                            <p id="nav-voice-hint" class="accessibility-help-text" style="display: none;">Perangkat ini belum punya voice perempuan Bahasa Indonesia. Suara perempuan otomatis dipakai saat MP3 hasil generate tersedia.</p>
-                        </div>
-
                         <p class="accessibility-help-text">
                             Jika Anda memakai pembaca layar (TalkBack/Braille) di HP, jangan aktifkan "Suara Pendamping" di sini agar suara tidak dobel. Semua pilihan tersimpan otomatis di perangkat ini.
                         </p>
@@ -629,16 +619,6 @@
                     <span class="accessibility-control-desc">Membacakan elemen saat fokus</span>
                 </div>
                 <button id="btn-speech-toggle" class="accessibility-toggle-btn" type="button">Aktifkan</button>
-            </div>
-
-            <div class="accessibility-control-group">
-                <div class="accessibility-control-row accessibility-control-row--stacked">
-                    <div>
-                        <span class="accessibility-control-title">Suara Bacaan</span>
-                        <span class="accessibility-control-desc">Status: <strong id="voice-lbl">Otomatis (perempuan)</strong></span>
-                    </div>
-                </div>
-                <p id="voice-hint" class="accessibility-help-text" style="display: none;">Perangkat ini belum punya voice perempuan Bahasa Indonesia. Suara perempuan otomatis dipakai saat MP3 hasil generate tersedia.</p>
             </div>
 
             <p class="accessibility-help-text">
