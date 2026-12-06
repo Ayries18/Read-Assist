@@ -33,7 +33,7 @@ class GenerateBookAudio implements ShouldQueue
      * menahan seluruh dokumen di memori sehingga PDF besar dapat
      * menghabiskan memory_limit dan membuat job gagal diam-diam.
      */
-    public const MAX_PDF_EXTRACTION_MEGABYTES = 25;
+    public const MAX_PDF_EXTRACTION_MEGABYTES = 50;
 
     public function __construct(AudioBuku $audioBook)
     {
@@ -93,7 +93,10 @@ class GenerateBookAudio implements ShouldQueue
         Log::info("GenerateBookAudio #{$bookId}: {$totalSentences} kalimat dibagi menjadi {$totalChunks} chunk.");
 
         for ($chunkIndex = 1; $chunkIndex <= $totalChunks; $chunkIndex++) {
-            GenerateAudioChunk::dispatch($this->audioBook, $chunkIndex);
+            $pending = GenerateAudioChunk::dispatch($this->audioBook, $chunkIndex);
+            if ($this->queue) {
+                $pending->onQueue($this->queue);
+            }
         }
     }
 

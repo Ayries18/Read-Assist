@@ -64,7 +64,17 @@
                         </div>
                         <div class="bg-black/5 border border-black/10 rounded-lg p-3 text-center">
                             <span class="text-xs text-slate-600 uppercase font-bold block mb-1">Status Audio</span>
-                            <span class="text-base font-bold text-emerald-600 block mt-1">Siap</span>
+                            @php
+                                $metaAudioStatus = match ($book->audio_status) {
+                                    'completed' => ['Selesai', '#16a34a'],
+                                    'partial' => ['Sebagian', '#b45309'],
+                                    'failed' => ['Gagal', '#dc2626'],
+                                    'processing' => ['Diproses', '#b8860b'],
+                                    'pending' => ['Menunggu', '#b8860b'],
+                                    default => ['Browser TTS', null],
+                                };
+                            @endphp
+                            <span id="meta-audio-status" class="text-base font-bold block mt-1" @if ($metaAudioStatus[1]) style="color: {{ $metaAudioStatus[1] }}" @endif>{{ $metaAudioStatus[0] }}</span>
                         </div>
                     </div>
 
@@ -253,18 +263,6 @@
                                 <span class="text-sm text-slate-600">Status Audio:</span>
                                 <span id="audio-status-badge" class="badge badge-sm bg-black/5 text-black border border-black/10">Browser TTS</span>
                             </div>
-                            @if (in_array($book->audio_status, ['pending', 'processing']))
-                            <div id="audio-gen-progress-wrap" class="w-full max-w-md mx-auto mb-4" role="group" aria-label="Progres pembuatan audio">
-                                <div class="flex justify-between items-center text-xs mb-1">
-                                    <span id="audio-gen-message" class="text-slate-600">Menunggu antrian...</span>
-                                    <span id="audio-gen-percent" class="font-bold text-indigo-600">0%</span>
-                                </div>
-                                <div class="w-full bg-black/10 rounded-full h-2.5 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 persen" aria-label="Progres pembuatan audio">
-                                    <div id="audio-gen-bar" class="bg-indigo-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
-                                </div>
-                                <p class="text-xs text-slate-500 mt-2">Halaman akan diperbarui otomatis saat audio selesai.</p>
-                            </div>
-                            @endif
                             <div id="generated-audio-slot" class="mb-4"></div>
                             <div id="resume-banner" class="hidden flex flex-wrap items-center justify-center gap-3 mb-3 border-2 border-[#ffff00] rounded-xl p-3" style="display: none;">
                                 <span id="resume-banner-text" class="text-sm text-black font-semibold"></span>
@@ -438,36 +436,6 @@
                 }
             }
 
-            function buildProgressWrap() {
-                if (el('audio-gen-progress-wrap')) {
-                    return;
-                }
-
-                const host = el('audio-status-row');
-                if (!host || !host.parentNode) {
-                    return;
-                }
-
-                const wrap = document.createElement('div');
-                wrap.id = 'audio-gen-progress-wrap';
-                wrap.className = 'w-full max-w-md mx-auto mb-4';
-                wrap.setAttribute('role', 'group');
-                wrap.setAttribute('aria-label', 'Progres pembuatan audio');
-                wrap.innerHTML =
-                    '<div class="flex justify-between items-center text-xs mb-1">'
-                    + '<span id="audio-gen-message" class="text-slate-600">Menunggu antrian...</span>'
-                    + '<span id="audio-gen-percent" class="font-bold text-indigo-600">0%</span>'
-                    + '</div>'
-                    + '<div class="w-full bg-black/10 rounded-full h-2.5 overflow-hidden" role="progressbar"'
-                    + ' aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"'
-                    + ' aria-valuetext="0 persen" aria-label="Progres pembuatan audio">'
-                    + '<div id="audio-gen-bar" class="bg-indigo-500 h-2.5 rounded-full'
-                    + ' transition-all duration-500" style="width: 0%"></div>'
-                    + '</div>';
-
-                host.parentNode.insertBefore(wrap, host.nextSibling);
-            }
-
             function activateGeneratedPlayer() {
                 const slot = el('generated-audio-slot');
 
@@ -486,7 +454,7 @@
                         + '</div>';
                 }
 
-                ['audio-gen-progress-wrap', 'tts-controls-row', 'tts-actions-row', 'resume-banner']
+                ['tts-controls-row', 'tts-actions-row', 'resume-banner']
                     .forEach(function (id) {
                         const node = el(id);
                         if (node) {
@@ -509,8 +477,19 @@
                 }
 
                 const status = data.audio_status || 'pending';
-                const pct = Math.max(0, Math.min(100, parseInt(data.audio_progress || 0, 10)));
                 const badge = el('audio-status-badge');
+                const metaStatus = el('meta-audio-status');
+                const metaLabels = {
+                    completed: ['Selesai', '#16a34a'],
+                    partial: ['Sebagian', '#b45309'],
+                    failed: ['Gagal', '#dc2626'],
+                    processing: ['Diproses', '#b8860b'],
+                    pending: ['Menunggu', '#b8860b'],
+                };
+                if (metaStatus && metaLabels[status]) {
+                    metaStatus.innerText = metaLabels[status][0];
+                    metaStatus.style.color = metaLabels[status][1];
+                }
 
                 if (status === 'completed' || status === 'partial') {
                     if (badge) {
@@ -530,15 +509,6 @@
                 }
 
                 if (status === 'failed') {
-                    const wrap = el('audio-gen-progress-wrap');
-                    const bar = el('audio-gen-bar');
-                    const percent = el('audio-gen-percent');
-                    const message = el('audio-gen-message');
-
-                    if (bar) bar.style.width = pct + '%';
-                    if (percent) percent.innerText = 'Gagal';
-                    if (message) message.innerText = data.audio_message || 'Proses gagal. Silakan coba lagi.';
-                    if (wrap) wrap.style.display = 'none';
                     if (badge) {
                         badge.innerText = 'Gagal';
                         badge.style.color = '#dc2626';
@@ -548,22 +518,8 @@
                     return false;
                 }
 
-                buildProgressWrap();
-
-                const bar = el('audio-gen-bar');
-                const percent = el('audio-gen-percent');
-                const message = el('audio-gen-message');
-
-                if (bar) {
-                    bar.style.width = pct + '%';
-                    bar.setAttribute('aria-valuenow', String(pct));
-                    bar.setAttribute('aria-valuetext', pct + ' persen');
-                }
-                if (percent) percent.innerText = pct + '%';
-                if (message) message.innerText = data.audio_message || 'Sedang diproses...';
-
                 if (badge && !ttsIsActive()) {
-                    badge.innerText = 'Memproses (' + pct + '%)';
+                    badge.innerText = 'Diproses';
                     badge.style.color = '#4338ca';
                     badge.style.borderColor = '#4338ca';
                     badge.style.background = '';

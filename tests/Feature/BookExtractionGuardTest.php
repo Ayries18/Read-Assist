@@ -13,7 +13,7 @@ class BookExtractionGuardTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const LIMIT_MB = 25;
+    private const LIMIT_MB = 50;
 
     public function test_pdf_di_atas_batas_25mb_ditolak_di_job()
     {
@@ -26,7 +26,7 @@ class BookExtractionGuardTest extends TestCase
             );
             $this->fail('Harus melempar BookTextExtractionException untuk PDF '.self::LIMIT_MB.'+1 MB.');
         } catch (BookTextExtractionException $e) {
-            $this->assertStringContainsString('25 MB', $e->getMessage());
+            $this->assertStringContainsString(self::LIMIT_MB.' MB', $e->getMessage());
         } finally {
             @unlink($path);
         }

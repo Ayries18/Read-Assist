@@ -112,7 +112,10 @@ class GenerateAudioChunk implements ShouldQueue
         Log::info("GenerateAudioChunk #{$bookId} chunk {$this->chunkIndex}/{$totalChunks} selesai, {$resumed} dilewati karena sudah ada.");
 
         if ($this->chunkIndex >= $totalChunks) {
-            FinalizeBookAudio::dispatch($this->audioBook);
+            $pending = FinalizeBookAudio::dispatch($this->audioBook);
+            if ($this->queue) {
+                $pending->onQueue($this->queue);
+            }
         }
     }
 

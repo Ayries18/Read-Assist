@@ -23,7 +23,7 @@ class AudioBukuController extends Controller
      * Parser PHP murni menahan seluruh dokumen di memori sehingga PDF besar
      * dapat menghabiskan memory_limit pada shared hosting.
      */
-    private const MAX_PDF_EXTRACTION_MEGABYTES = 25;
+    private const MAX_PDF_EXTRACTION_MEGABYTES = 50;
 
     public function landing()
     {
