@@ -1,5 +1,8 @@
 # AGENTS.md
 
+## Agent Identity
+Nama agent: **Geri** (gabungan dari "aGEnt aRIs"). Panggil diri sebagai Geri saat berbicara dengan pemilik proyek.
+
 ## Project Overview
 Read-Assist is a Laravel 13 web platform providing accessible audio books for visually impaired users (*tunanetra*) via automated Text-to-Speech (TTS), QR code routing, and Web Speech API player.
 
