@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('content')
     @php
@@ -6,7 +6,7 @@
             $qrUrl = \App\Http\Controllers\AudioBukuController::buildQrUrl($book);
         }
     @endphp
-    @if (!session()->has('qr_restricted_token') || session()->has('auth_role'))
+    @if (!session('qr_strict') || session()->has('auth_role'))
     <div class="mb-8">
         <a href="/katalog-audio" class="text-slate-400 font-medium text-sm inline-flex items-center gap-2">
             ← Kembali ke Katalog
@@ -24,7 +24,7 @@
                         <!-- Book Cover -->
                         <div class="w-[140px] h-[190px] rounded-xl overflow-hidden shrink-0 shadow-lg border border-black/10">
                             @if ($book->cover)
-                                <img src="/storage/{{ $book->cover }}" alt="Cover {{ $book->judul }}" class="w-full h-full object-cover">
+                                <img src="/storage/{{ $book->cover }}" alt="Cover {{ $book->judul }}" class="w-full h-full object-cover" loading="lazy" decoding="async">
                             @else
                                 <div class="book-cover-placeholder">
                                     <span class="book-cover-placeholder-title text-sm">{{ $book->judul }}</span>
@@ -64,7 +64,17 @@
                         </div>
                         <div class="bg-black/5 border border-black/10 rounded-lg p-3 text-center">
                             <span class="text-xs text-slate-600 uppercase font-bold block mb-1">Status Audio</span>
-                            <span class="text-base font-bold text-emerald-600 block mt-1">Siap</span>
+                            @php
+                                $metaAudioStatus = match ($book->audio_status) {
+                                    'completed' => ['Siap', '#16a34a'],
+                                    'partial' => ['Sebagian', '#b45309'],
+                                    'failed' => ['Gagal', '#dc2626'],
+                                    'processing' => ['Diproses', '#b8860b'],
+                                    'pending' => ['Menunggu', '#b8860b'],
+                                    default => ['Browser TTS', null],
+                                };
+                            @endphp
+                            <span id="meta-audio-status" class="text-base font-bold block mt-1" @if ($metaAudioStatus[1]) style="color: {{ $metaAudioStatus[1] }}" @endif>{{ $metaAudioStatus[0] }}</span>
                         </div>
                     </div>
 
@@ -137,7 +147,7 @@
                         <div id="book-description" class="hidden">{{ $book->deskripsi ?? 'Tidak ada deskripsi.' }}</div>
                     </div>
 
-                    <a href="/read-assist?text={{ urlencode(\Illuminate\Support\Str::limit($book->deskripsi, 5000, '')) }}" target="_blank" rel="noopener" class="btn btn-primary w-full sm:w-auto px-7 py-3 text-sm mt-1 mb-6 inline-flex items-center justify-center gap-2">
+                    <a href="/read-assist?text={{ urlencode(\Illuminate\Support\Str::limit($book->deskripsi, 1200, '')) }}" target="_blank" rel="noopener" class="btn btn-primary w-full sm:w-auto px-7 py-3 text-sm mt-1 mb-6 inline-flex items-center justify-center gap-2">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                         Analisis dengan Read Assist
                     </a>
@@ -152,88 +162,287 @@
                     @endif
 
                     <!-- Audio Player Area -->
+                    <style>
+                        /* Kontrol pemutar: gaya terisolasi agar tidak tertimpa override global [class*="text-slate-"] dll. */
+                        button.player-ctrl.player-ctrl, button.player-chip.player-chip {
+                            display: inline-flex; align-items: center; justify-content: center;
+                            background-color: transparent !important;
+                            color: #1f2937 !important;
+                            border: 2px solid rgba(0, 0, 0, 0.25) !important;
+                            transition: background-color .15s, border-color .15s, color .15s, transform .1s;
+                        }
+                        button.player-ctrl.player-ctrl svg, button.player-chip.player-chip svg, button.player-chip.player-chip strong { color: inherit !important; }
+                        button.player-ctrl.player-ctrl:hover, button.player-chip.player-chip:hover,
+                        button.player-ctrl.player-ctrl:focus-visible, button.player-chip.player-chip:focus-visible {
+                            border-color: #b8860b !important; color: #7a5a00 !important;
+                            background-color: rgba(184, 134, 11, 0.12) !important;
+                        }
+                        button.player-ctrl-danger.player-ctrl-danger:hover, button.player-ctrl-danger.player-ctrl-danger:focus-visible {
+                            border-color: #dc2626 !important; color: #b91c1c !important;
+                            background-color: rgba(220, 38, 38, 0.1) !important;
+                        }
+                        button.player-ctrl.player-ctrl:active, button.player-chip.player-chip:active, button.player-ctrl-main.player-ctrl-main:active { transform: scale(0.92); }
+                        button.player-ctrl-main.player-ctrl-main {
+                            display: inline-flex; align-items: center; justify-content: center;
+                            background-color: #FBBF24 !important; color: #000000 !important;
+                            border: none !important;
+                            box-shadow: 0 6px 18px rgba(251, 191, 36, 0.35);
+                            transition: transform .1s, background-color .15s;
+                        }
+                        button.player-ctrl-main.player-ctrl-main svg { color: #000000 !important; }
+                        button.player-ctrl-main.player-ctrl-main:hover, button.player-ctrl-main.player-ctrl-main:focus-visible { background-color: #f59e0b !important; }
+
+                        html.dark-mode body button.player-ctrl.player-ctrl, html.dark-mode body button.player-chip.player-chip {
+                            color: #f5f5f5 !important; border-color: rgba(255, 255, 255, 0.35) !important;
+                        }
+                        html.dark-mode body button.player-ctrl.player-ctrl:hover, html.dark-mode body button.player-chip.player-chip:hover,
+                        html.dark-mode body button.player-ctrl.player-ctrl:focus-visible, html.dark-mode body button.player-chip.player-chip:focus-visible {
+                            color: #FBBF24 !important; border-color: #FBBF24 !important;
+                            background-color: rgba(251, 191, 36, 0.12) !important;
+                        }
+                        html.dark-mode body button.player-ctrl-danger.player-ctrl-danger:hover, html.dark-mode body button.player-ctrl-danger.player-ctrl-danger:focus-visible {
+                            color: #f87171 !important; border-color: #f87171 !important;
+                            background-color: rgba(248, 113, 113, 0.12) !important;
+                        }
+                        html.dark-mode body button.player-ctrl-main.player-ctrl-main, html.dark-mode body button.player-ctrl-main.player-ctrl-main * { color: #000000 !important; }
+
+                        body.accessibility-high-contrast button.player-ctrl.player-ctrl, body.accessibility-high-contrast button.player-chip.player-chip {
+                            background-color: #000000 !important; color: #FBBF24 !important; border-color: #FBBF24 !important;
+                        }
+                        .high-contrast-mode button.player-ctrl.player-ctrl, .high-contrast-mode button.player-chip.player-chip {
+                            background-color: #000000 !important; color: #ffff00 !important; border-color: #ffff00 !important;
+                        }
+                        .high-contrast-mode button.player-ctrl-main.player-ctrl-main {
+                            background-color: #ffff00 !important; color: #000000 !important; border: none !important;
+                        }
+                        body.accessibility-high-contrast button.player-ctrl-main.player-ctrl-main {
+                            background-color: #FBBF24 !important; color: #000000 !important;
+                        }
+                    </style>
                     <div class="bg-[#b8860b]/10 border border-[#b8860b]/25 rounded-xl p-6 text-center">
                         <h2 class="mb-2 text-base">Dengarkan di Laptop Ini</h2>
 
-                        @if ($book->audio_status === 'completed' && $book->file_audio && $book->file_audio !== 'tts')
-                            <div class="mb-4">
-                                <audio id="generated-audio-player" controls class="w-full max-w-md mx-auto">
-                                    <source src="{{ route('audio.stream', $book) }}" type="audio/mpeg">
-                                    Browser Anda tidak mendukung pemutar audio.
-                                </audio>
-                                <div class="flex items-center justify-center gap-3 mt-3">
-                                    <button type="button" onclick="skipGeneratedAudio(-10)" title="Mundur 10 detik" aria-label="Mundur 10 detik" class="flex items-center justify-center w-11 h-11 rounded-full border-2 border-slate-300 text-slate-700 hover:border-indigo-500 hover:text-indigo-600 active:scale-90 transition-all">
-                                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/><path d="M10.29 16.38h-1.1v-3.82l-1.07.6v-1.01l2.17-1.32v5.55z"/><path d="M13.42 10.98c1.7 0 3.03 1.34 3.03 3 0 1.66-1.33 3-3.03 3-1.7 0-3.03-1.34-3.03-3 0-1.66 1.33-3 3.03-3zm0 4.83c.83 0 1.5-.6 1.5-1.83 0-1.23-.67-1.83-1.5-1.83s-1.5.6-1.5 1.83c0 1.23.67 1.83 1.5 1.83z"/></svg>
-                                    </button>
-                                    <button type="button" onclick="skipGeneratedAudio(10)" title="Maju 10 detik" aria-label="Maju 10 detik" class="flex items-center justify-center w-11 h-11 rounded-full border-2 border-slate-300 text-slate-700 hover:border-indigo-500 hover:text-indigo-600 active:scale-90 transition-all">
-                                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M18 13c0 3.31-2.69 6-6 6s-6-2.69-6-6 2.69-6 6-6v4l5-5-5-5v4c-4.42 0-8 3.58-8 8s3.58 8 8 8 8-3.58 8-8h-2z"/><path d="M10.29 16.38h-1.1v-3.82l-1.07.6v-1.01l2.17-1.32v5.55z"/><path d="M13.42 10.98c1.7 0 3.03 1.34 3.03 3 0 1.66-1.33 3-3.03 3-1.7 0-3.03-1.34-3.03-3 0-1.66 1.33-3 3.03-3zm0 4.83c.83 0 1.5-.6 1.5-1.83 0-1.23-.67-1.83-1.5-1.83s-1.5.6-1.5 1.83c0 1.23.67 1.83 1.5 1.83z"/></svg>
-                                    </button>
+                        @if (in_array($book->audio_status, ['completed', 'partial']) && $book->file_audio && $book->file_audio !== 'tts')
+                            <div id="audio-status-row" class="mb-5 flex justify-center items-center gap-2">
+                                <span class="text-sm text-slate-600">Status Audio:</span>
+                                @if ($book->audio_status === 'partial')
+                                    <span id="audio-status-badge" class="badge badge-sm bg-black/5 border" style="color: #b45309; border-color: #f59e0b;">Sebagian</span>
+                                @else
+                                    <span id="audio-status-badge" class="badge badge-sm bg-black/5 border" style="color: #16a34a; border-color: #16a34a;">Siap</span>
+                                @endif
+                            </div>
+
+                            <audio id="generated-audio-player" preload="metadata" class="hidden">
+                                <source src="{{ route('audio.stream', $book) }}" type="audio/mpeg">
+                            </audio>
+
+                            <div class="flex items-center justify-center gap-3 sm:gap-4">
+                                <button type="button" onclick="skipGeneratedAudio(-10)" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl" title="Mundur 10 detik" aria-label="Mundur 10 detik">
+                                    <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                                </button>
+                                <button type="button" onclick="restartGeneratedAudio()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl" title="Mulai dari Awal" aria-label="Mulai dari Awal">
+                                    <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                                </button>
+                                <button id="btn-mp3-play" type="button" onclick="playGeneratedAudio()" class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full player-ctrl-main" title="Putar" aria-label="Putar">
+                                    <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                </button>
+                                <button id="btn-mp3-pause" type="button" onclick="pauseGeneratedAudio()" class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full player-ctrl-main" title="Jeda" aria-label="Jeda" style="display: none;">
+                                    <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                </button>
+                                <button type="button" onclick="stopGeneratedAudio()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl player-ctrl-danger" title="Berhenti & Reset" aria-label="Berhenti">
+                                    <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
+                                </button>
+                                <button type="button" onclick="skipGeneratedAudio(10)" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl" title="Maju 10 detik" aria-label="Maju 10 detik">
+                                    <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+                                </button>
+                            </div>
+
+                            <div class="w-full max-w-sm mx-auto mt-4">
+                                <input id="mp3-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Posisi audio" class="w-full accent-[#FBBF24] cursor-pointer">
+                                <div class="flex justify-between text-xs text-slate-600 mt-1 tabular-nums">
+                                    <span id="mp3-time-current">0:00</span>
+                                    <span id="mp3-time-duration">0:00</span>
                                 </div>
-                                <div class="spacer-y-2">
-                                    <a href="{{ route('audio.stream', $book) }}" download class="btn btn-primary btn-sm px-7 py-3 text-sm">
+                            </div>
+
+                            <div class="flex items-center justify-center gap-3 mt-4">
+                                <button id="btn-mp3-speed" type="button" onclick="cycleGeneratedAudioRate()" class="flex items-center gap-1.5 text-xs font-medium rounded-full px-4 py-2 player-chip" title="Ubah kecepatan suara">
+                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20c4 0 8-3.6 8-8v-1l-2-1-1.5 3-2.5.5V6l2.5-.5.8-2.2A18 18 0 0 0 12 3c-4.9 0-9 3.6-9 8s4 9 9 9z"/><path d="M4.5 11.5c.5-2 2-3.5 3.5-4"/></svg>
+                                    <strong id="mp3-speed-label">1.0x</strong>
+                                </button>
+                                <button type="button" onclick="openReaderSettings()" class="flex items-center gap-1.5 text-xs font-medium rounded-full px-4 py-2 player-chip" title="Pengaturan Membaca">
+                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    Pengaturan
+                                </button>
+                            </div>
+
+                            <div class="mt-4 flex items-center justify-center gap-3 flex-wrap">
+                                <a href="{{ route('audio.stream', $book) }}" download class="btn btn-primary btn-sm px-7 py-3 text-sm">
                                     Download MP3
                                 </a>
                                 <a href="{{ route('audio-books.play', $book->qr_token) }}" class="btn btn-ghost btn-sm px-7 py-3 text-sm">
                                     Buka Mode Tunanetra
                                 </a>
                             </div>
-                        </div>
 
-                        <script>
-                            function skipGeneratedAudio(seconds) {
-                                const audio = document.getElementById('generated-audio-player');
-                                if (!audio) return;
-                                audio.currentTime = Math.max(0, (audio.currentTime || 0) + seconds);
-                            }
-                        </script>
+                            <script>
+                                (function () {
+                                    const audio = document.getElementById('generated-audio-player');
+                                    const playBtn = document.getElementById('btn-mp3-play');
+                                    const pauseBtn = document.getElementById('btn-mp3-pause');
+                                    const seekEl = document.getElementById('mp3-seek');
+                                    const curEl = document.getElementById('mp3-time-current');
+                                    const durEl = document.getElementById('mp3-time-duration');
+                                    const speedLabel = document.getElementById('mp3-speed-label');
+                                    const rates = [0.75, 1.0, 1.25, 1.5, 2.0];
+                                    let rateIdx = 1;
+
+                                    function fmtTime(sec) {
+                                        if (!isFinite(sec) || sec < 0) return '0:00';
+                                        const total = Math.floor(sec);
+                                        const h = Math.floor(total / 3600);
+                                        const m = Math.floor((total % 3600) / 60);
+                                        const s = total % 60;
+                                        const pad = (n) => String(n).padStart(2, '0');
+                                        return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
+                                    }
+
+                                    function syncButtons() {
+                                        if (!audio || !playBtn || !pauseBtn) return;
+                                        const playing = !audio.paused && !audio.ended;
+                                        playBtn.style.display = playing ? 'none' : 'inline-flex';
+                                        pauseBtn.style.display = playing ? 'inline-flex' : 'none';
+                                    }
+
+                                    function syncTime() {
+                                        if (!audio) return;
+                                        const dur = isFinite(audio.duration) ? audio.duration : 0;
+                                        const cur = audio.currentTime || 0;
+                                        if (curEl) curEl.textContent = fmtTime(cur);
+                                        if (durEl) durEl.textContent = fmtTime(dur);
+                                        if (seekEl && dur > 0) {
+                                            seekEl.max = String(dur);
+                                            seekEl.value = String(cur);
+                                        }
+                                    }
+
+                                    window.playGeneratedAudio = function () {
+                                        if (!audio) return;
+                                        audio.play().catch(function () {});
+                                    };
+
+                                    window.pauseGeneratedAudio = function () {
+                                        if (!audio) return;
+                                        audio.pause();
+                                    };
+
+                                    window.stopGeneratedAudio = function () {
+                                        if (!audio) return;
+                                        audio.pause();
+                                        audio.currentTime = 0;
+                                        syncButtons();
+                                        syncTime();
+                                    };
+
+                                    window.restartGeneratedAudio = function () {
+                                        if (!audio) return;
+                                        audio.currentTime = 0;
+                                        audio.play().catch(function () {});
+                                    };
+
+                                    window.skipGeneratedAudio = function (seconds) {
+                                        if (!audio) return;
+                                        const dur = isFinite(audio.duration) ? audio.duration : Infinity;
+                                        audio.currentTime = Math.max(0, Math.min(dur, (audio.currentTime || 0) + seconds));
+                                        syncTime();
+                                    };
+
+                                    window.cycleGeneratedAudioRate = function () {
+                                        if (!audio) return;
+                                        rateIdx = (rateIdx + 1) % rates.length;
+                                        audio.playbackRate = rates[rateIdx];
+                                        if (speedLabel) speedLabel.textContent = rates[rateIdx].toFixed(2).replace(/\.00$/, '.0') + 'x';
+                                    };
+
+                                    if (audio) {
+                                        audio.addEventListener('play', syncButtons);
+                                        audio.addEventListener('pause', syncButtons);
+                                        audio.addEventListener('ended', function () {
+                                            syncButtons();
+                                            syncTime();
+                                        });
+                                        audio.addEventListener('loadedmetadata', syncTime);
+                                        audio.addEventListener('timeupdate', syncTime);
+                                    }
+
+                                    if (seekEl && audio) {
+                                        seekEl.addEventListener('input', function () {
+                                            audio.currentTime = parseFloat(seekEl.value) || 0;
+                                            syncTime();
+                                        });
+                                    }
+
+                                    document.addEventListener('keydown', function (e) {
+                                        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+                                        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+                                        const modal = document.getElementById('reader-settings-modal');
+                                        if (modal && modal.style.display === 'flex') return;
+                                        if (!audio) return;
+
+                                        if (e.code === 'Space') {
+                                            e.preventDefault();
+                                            if (audio.paused) window.playGeneratedAudio();
+                                            else window.pauseGeneratedAudio();
+                                        } else if (e.key === 'ArrowLeft') {
+                                            e.preventDefault();
+                                            window.skipGeneratedAudio(-10);
+                                        } else if (e.key === 'ArrowRight') {
+                                            e.preventDefault();
+                                            window.skipGeneratedAudio(10);
+                                        } else if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            window.stopGeneratedAudio();
+                                        }
+                                    });
+                                })();
+                            </script>
                         @else
-                            <div class="mb-5 flex justify-center items-center gap-2">
+                            <div id="audio-status-row" class="mb-5 flex justify-center items-center gap-2">
                                 <span class="text-sm text-slate-600">Status Audio:</span>
                                 <span id="audio-status-badge" class="badge badge-sm bg-black/5 text-black border border-black/10">Browser TTS</span>
                             </div>
-                            @if (in_array($book->audio_status, ['pending', 'processing']))
-                            <div id="audio-gen-progress-wrap" class="w-full max-w-md mx-auto mb-4" role="group" aria-label="Progres pembuatan audio">
-                                <div class="flex justify-between items-center text-xs mb-1">
-                                    <span id="audio-gen-message" class="text-slate-600">Menunggu antrian...</span>
-                                    <span id="audio-gen-percent" class="font-bold text-indigo-600">0%</span>
-                                </div>
-                                <div class="w-full bg-black/10 rounded-full h-2.5 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 persen" aria-label="Progres pembuatan audio">
-                                    <div id="audio-gen-bar" class="bg-indigo-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
-                                </div>
-                                <p class="text-xs text-slate-500 mt-2">Halaman akan diperbarui otomatis saat audio selesai.</p>
-                            </div>
-                            @endif
+                            <div id="generated-audio-slot" class="mb-4"></div>
                             <div id="resume-banner" class="hidden flex flex-wrap items-center justify-center gap-3 mb-3 border-2 border-[#ffff00] rounded-xl p-3" style="display: none;">
                                 <span id="resume-banner-text" class="text-sm text-black font-semibold"></span>
                                 <button onclick="startTTS()" class="btn btn-ghost btn-xs border-2 border-white">Mulai Awal</button>
                                 <button onclick="resumeTTS()" class="btn btn-primary btn-xs">Lanjutkan</button>
                             </div>
-                            <div class="flex items-center justify-center gap-3 sm:gap-4">
-                                <button id="btn-prev-show" onclick="prevTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-slate-300 text-slate-700 hover:border-indigo-500 hover:text-indigo-600 active:scale-90 transition-all" title="Kalimat Sebelumnya" aria-label="Kalimat sebelumnya">
+                            <div id="tts-controls-row" class="flex items-center justify-center gap-3 sm:gap-4">
+                                <button id="btn-prev-show" onclick="prevTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl" title="Kalimat Sebelumnya" aria-label="Kalimat sebelumnya">
                                     <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
                                 </button>
-                                <button id="btn-start-show" onclick="startTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-slate-300 text-slate-700 hover:border-indigo-500 hover:text-indigo-600 active:scale-90 transition-all" title="Mulai dari Awal" aria-label="Mulai dari Awal">
+                                <button id="btn-start-show" onclick="startTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl" title="Mulai dari Awal" aria-label="Mulai dari Awal">
                                     <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                                 </button>
-                                <button id="btn-play-show" onclick="playTTS()" class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#1DB954] text-black shadow-lg active:scale-90 transition-all duration-150" title="Putar" aria-label="Putar">
+                                <button id="btn-play-show" onclick="playTTS()" class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full player-ctrl-main" title="Putar" aria-label="Putar">
                                     <svg id="icon-play-show" class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                                 </button>
-                                <button id="btn-pause-show" onclick="pauseTTS()" class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#1DB954] text-black shadow-lg active:scale-90 transition-all duration-150" title="Jeda" aria-label="Jeda" style="display: none;">
+                                <button id="btn-pause-show" onclick="pauseTTS()" class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full player-ctrl-main" title="Jeda" aria-label="Jeda" style="display: none;">
                                     <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                                 </button>
-                                <button id="btn-stop-show" onclick="stopTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-slate-300 text-slate-700 hover:border-red-500 hover:text-red-500 active:scale-90 transition-all" title="Berhenti & Reset" aria-label="Berhenti">
+                                <button id="btn-stop-show" onclick="stopTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl player-ctrl-danger" title="Berhenti & Reset" aria-label="Berhenti">
                                     <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
                                 </button>
-                                <button id="btn-next-show" onclick="nextTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-slate-300 text-slate-700 hover:border-indigo-500 hover:text-indigo-600 active:scale-90 transition-all" title="Kalimat Berikutnya" aria-label="Kalimat berikutnya">
+                                <button id="btn-next-show" onclick="nextTTS()" class="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full player-ctrl" title="Kalimat Berikutnya" aria-label="Kalimat berikutnya">
                                     <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
                                 </button>
                             </div>
-                            <div class="flex items-center justify-center gap-3 mt-4">
-                                <button id="btn-speed-show" onclick="cycleTTSRate()" class="flex items-center gap-1.5 text-xs font-medium border-2 border-slate-300 text-slate-700 rounded-full px-4 py-2 hover:border-indigo-500 hover:text-indigo-600 active:scale-95 transition-all" title="Ubah kecepatan suara">
+                            <div id="tts-actions-row" class="flex items-center justify-center gap-3 mt-4">
+                                <button id="btn-speed-show" onclick="cycleTTSRate()" class="flex items-center gap-1.5 text-xs font-medium rounded-full px-4 py-2 player-chip" title="Ubah kecepatan suara">
                                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20c4 0 8-3.6 8-8v-1l-2-1-1.5 3-2.5.5V6l2.5-.5.8-2.2A18 18 0 0 0 12 3c-4.9 0-9 3.6-9 8s4 9 9 9z"/><path d="M4.5 11.5c.5-2 2-3.5 3.5-4"/></svg>
                                     <strong id="speed-label-show">1.0x</strong>
                                 </button>
-                                <button id="btn-settings-show" onclick="openReaderSettings()" class="flex items-center gap-1.5 text-xs font-medium border-2 border-slate-300 text-slate-700 rounded-full px-4 py-2 hover:border-indigo-500 hover:text-indigo-600 active:scale-95 transition-all" title="Pengaturan Membaca">
+                                <button id="btn-settings-show" onclick="openReaderSettings()" class="flex items-center gap-1.5 text-xs font-medium rounded-full px-4 py-2 player-chip" title="Pengaturan Membaca">
                                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
                                     Pengaturan
                                 </button>
@@ -258,7 +467,7 @@
                                 Hapus Buku
                             </button>
                         </form>
-                        @if ($book->audio_status === 'failed')
+                        @if (in_array($book->audio_status, ['failed', 'partial']))
                             <form method="POST" action="/katalog-audio/{{ $book->id }}/retry-audio" class="w-full mt-2 m-0">
                                 @csrf
                                 <button type="submit" class="btn btn-ghost border-[#b8860b]/30 text-indigo-400 w-full">
@@ -271,7 +480,7 @@
             @endif
         </div>
 
-        @if (!session()->has('qr_restricted_token') || session()->has('auth_role'))
+        @if (!session('qr_strict') || session()->has('auth_role'))
         <!-- Right Side: QR Code -->
         <div class="flex flex-col gap-7">
             <div class="card border shadow-sm p-6 text-center flex flex-col items-center card--soft reader-empty-panel">
@@ -284,6 +493,10 @@
                         src="{{ route('qr-code.generate', ['data' => $qrUrl, 'size' => 320], false) }}"
                         alt="QR Code untuk membuka audio {{ $book->judul }}"
                         class="block mx-auto w-[260px] h-[260px]"
+                        width="320"
+                        height="320"
+                        loading="lazy"
+                        decoding="async"
                     >
                 </div>
 
@@ -343,62 +556,174 @@
         </div>
     </div>
 
-    @if (!($book->audio_status === 'completed' && $book->file_audio && $book->file_audio !== 'tts'))
     <script>
-        // Poll audio generation progress in real time
-        document.addEventListener('DOMContentLoaded', function () {
+    @if (!(in_array($book->audio_status, ['completed', 'partial']) && $book->file_audio && $book->file_audio !== 'tts'))
+        // ── Status pembuatan audio (single source of truth: server) ──
+        // Badge, progress bar, persentase, dan teks "Bagian X/Y" selalu mengikuti
+        // nilai dari GET /audio-progress/{id}. Polling tidak lagi berhenti hanya
+        // karena blok progress tidak dirender, dan halaman tidak di-reload saat
+        // audio selesai — pemutar MP3 diaktifkan langsung di tempat.
+        (function () {
             const bookId = {{ $book->id }};
-            const progressWrap = document.getElementById('audio-gen-progress-wrap');
-            if (!progressWrap) return;
+            const streamUrl = @json(route('audio.stream', $book));
+            const readerUrl = @json(route('audio-books.play', $book->qr_token));
 
-            const messageEl = document.getElementById('audio-gen-message');
-            const percentEl = document.getElementById('audio-gen-percent');
-            const barEl = document.getElementById('audio-gen-bar');
-            const statusBadge = document.getElementById('audio-status-badge');
+            let pollTimer = null;
+            let syncPending = false;
+
+            function el(id) {
+                return document.getElementById(id);
+            }
+
+            function ttsIsActive() {
+                try {
+                    return typeof isSpeaking !== 'undefined' && isSpeaking
+                        && typeof isPaused !== 'undefined' && !isPaused;
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function activateGeneratedPlayer() {
+                if (el('generated-audio-player')) {
+                    return;
+                }
+
+                try {
+                    if (typeof isSpeaking !== 'undefined' && isSpeaking && typeof stopTTS === 'function') {
+                        stopTTS();
+                    }
+                } catch (e) {
+                    // State TTS tidak tersedia; muat ulang halaman untuk menampilkan pemutar MP3.
+                }
+
+                window.location.reload();
+            }
 
             function updateProgressBar(data) {
-                const pct = Math.max(0, Math.min(100, parseInt(data.audio_progress || 0, 10)));
-                if (barEl) barEl.style.width = pct + '%';
-                if (barEl) barEl.setAttribute('aria-valuenow', String(pct));
-                if (barEl) barEl.setAttribute('aria-valuetext', pct + ' persen');
-                if (percentEl) percentEl.innerText = pct + '%';
-                if (messageEl) messageEl.innerText = data.audio_message || 'Sedang diproses...';
-                if (statusBadge) {
-                    statusBadge.innerText = 'Memproses (' + pct + '%)';
-                    statusBadge.style.color = '#4338ca';
-                    statusBadge.style.borderColor = '#4338ca';
+                if (!data) {
+                    return true;
                 }
 
-                if (data.audio_status === 'completed') {
-                    window.location.reload();
+                const status = data.audio_status || 'pending';
+                const badge = el('audio-status-badge');
+                const metaStatus = el('meta-audio-status');
+                const metaLabels = {
+                    completed: ['Siap', '#16a34a'],
+                    partial: ['Sebagian', '#b45309'],
+                    failed: ['Gagal', '#dc2626'],
+                    processing: ['Diproses', '#b8860b'],
+                    pending: ['Menunggu', '#b8860b'],
+                };
+                if (metaStatus && metaLabels[status]) {
+                    metaStatus.innerText = metaLabels[status][0];
+                    metaStatus.style.color = metaLabels[status][1];
                 }
-                if (data.audio_status === 'failed') {
-                    if (messageEl) messageEl.innerText = 'Proses gagal. Silakan coba lagi.';
-                    if (percentEl) percentEl.innerText = 'Gagal';
-                    if (statusBadge) {
-                        statusBadge.innerText = 'Gagal';
-                        statusBadge.style.color = '#dc2626';
-                        statusBadge.style.borderColor = '#dc2626';
+
+                if (status === 'completed' || status === 'partial') {
+                    if (badge) {
+                        if (status === 'partial') {
+                            badge.innerText = 'Sebagian';
+                            badge.style.color = '#b45309';
+                            badge.style.borderColor = '#f59e0b';
+                        } else {
+                            badge.innerText = 'Siap';
+                            badge.style.color = '#16a34a';
+                            badge.style.borderColor = '#16a34a';
+                        }
                     }
+                    activateGeneratedPlayer();
+
+                    return false;
                 }
+
+                if (status === 'failed') {
+                    if (badge) {
+                        badge.innerText = 'Gagal';
+                        badge.style.color = '#dc2626';
+                        badge.style.borderColor = '#dc2626';
+                    }
+
+                    return false;
+                }
+
+                if (badge && !ttsIsActive()) {
+                    badge.innerText = 'Diproses';
+                    badge.style.color = '#4338ca';
+                    badge.style.borderColor = '#4338ca';
+                    badge.style.background = '';
+                }
+
+                return true;
+            }
+
+            function schedulePoll(delay) {
+                if (pollTimer !== null) {
+                    return;
+                }
+
+                pollTimer = setTimeout(function () {
+                    pollTimer = null;
+                    pollProgress();
+                }, delay);
             }
 
             function pollProgress() {
-                fetch('/audio-progress/' + bookId)
+                fetch('/audio-progress/' + bookId, { headers: { Accept: 'application/json' } })
                     .then(function (resp) { return resp.json(); })
                     .then(function (data) {
-                        updateProgressBar(data);
-                        if (data.audio_status === 'pending' || data.audio_status === 'processing') {
-                            setTimeout(pollProgress, 2000);
+                        if (updateProgressBar(data)) {
+                            schedulePoll(2000);
                         }
                     })
                     .catch(function () {
-                        setTimeout(pollProgress, 3000);
+                        schedulePoll(3000);
                     });
             }
 
-            setTimeout(pollProgress, 1000);
-        });
+            window.updateAudioProgressBar = updateProgressBar;
+
+            // Dipanggil oleh playTTS() sebelum memutar: status di-refresh dulu
+            // supaya badge dan progress bar tidak lagi menampilkan nilai basi.
+            window.syncAudioStatusBeforePlay = function (callback) {
+                if (syncPending) {
+                    return;
+                }
+                syncPending = true;
+
+                const proceed = function () {
+                    syncPending = false;
+                    callback();
+                };
+
+                fetch('/audio-progress/' + bookId, { headers: { Accept: 'application/json' } })
+                    .then(function (resp) { return resp.json(); })
+                    .then(function (data) {
+                        const keepPolling = updateProgressBar(data);
+
+                        if (keepPolling) {
+                            schedulePoll(2000);
+                        }
+
+                        if (data && (data.audio_status === 'completed' || data.audio_status === 'partial')) {
+                            syncPending = false;
+                            return;
+                        }
+
+                        proceed();
+                    })
+                    .catch(function () {
+                        proceed();
+                    });
+            };
+
+            document.addEventListener('DOMContentLoaded', function () {
+                if (!el('generated-audio-player')) {
+                    schedulePoll(1000);
+                }
+            });
+        })();
+    @endif
 
         // Realtime & Localized Upload Time Formatter
         document.addEventListener('DOMContentLoaded', function () {
@@ -711,6 +1036,13 @@
                 }
                 if (pauseBtn) pauseBtn.style.display = 'none';
             }
+
+            // Fokus keyboard tidak tertinggal di tombol yang disembunyikan.
+            const activeEl = document.activeElement;
+            if (activeEl && activeEl !== document.body && activeEl.style && activeEl.style.display === 'none') {
+                const target = isSpeaking && !isPaused ? pauseBtn : playBtn;
+                if (target) target.focus();
+            }
         }
 
         function startTTS() {
@@ -756,6 +1088,19 @@
         function playTTS() {
             if (isSpeaking && !isPaused) return;
 
+            // Refresh status dari server dulu. Badge dan progress bar harus
+            // menampilkan angka terbaru (mis. 17%), bukan nilai basi yang
+            // tertinggal dari polling terakhir. Kalau request gagal, playback
+            // tetap jalan dengan state terakhir.
+            if (typeof window.syncAudioStatusBeforePlay === 'function') {
+                window.syncAudioStatusBeforePlay(beginTtsPlayback);
+                return;
+            }
+
+            beginTtsPlayback();
+        }
+
+        function beginTtsPlayback() {
             if (typeof closeMiniPlayer === 'function') {
                 closeMiniPlayer();
             }
@@ -780,10 +1125,10 @@
             isPaused = false;
 
             if (statusBadge) {
-                statusBadge.innerText = "Memulai...";
-                statusBadge.style.color = "var(--accent-primary)";
-                statusBadge.style.borderColor = "var(--accent-primary)";
-                statusBadge.style.background = "rgba(184, 134, 11, 0.15)";
+                statusBadge.innerText = "Memutar";
+                statusBadge.style.color = "var(--accent-success)";
+                statusBadge.style.borderColor = "var(--accent-success)";
+                statusBadge.style.background = "rgba(16, 185, 129, 0.15)";
             }
 
             speakNext();
@@ -848,12 +1193,10 @@
             const savedRate = localStorage.getItem('read_assist_tts_rate') || '1.0';
             currentUtterance.rate = parseFloat(savedRate);
 
-            const voices = window.speechSynthesis.getVoices();
-            const idVoice = voices.find(voice => voice.lang.includes('id') || voice.lang.includes('ID'));
+            const idVoice = window.ReadAssistVoice ? window.ReadAssistVoice.pick() : null;
             if (idVoice) {
                 currentUtterance.voice = idVoice;
             }
-
             currentUtterance.onstart = function() {
                 updateAudioButtons();
             };
@@ -881,6 +1224,21 @@
                     speakNext();
                 }
             };
+
+            const utteranceToSpeak = currentUtterance;
+            if (!idVoice && window.ReadAssistVoice) {
+                // Voice (terutama voice online) kadang belum terdaftar saat
+                // klik pertama. Tunggu sebentar agar kalimat tidak dibacakan
+                // dengan voice bawaan yang laki-laki.
+                window.ReadAssistVoice.whenReady(function (voice) {
+                    if (voice) utteranceToSpeak.voice = voice;
+                    if (isSpeaking && !isPaused && currentUtterance === utteranceToSpeak) {
+                        window.speechSynthesis.resume();
+                        window.speechSynthesis.speak(utteranceToSpeak);
+                    }
+                });
+                return;
+            }
 
             window.speechSynthesis.resume();
             window.speechSynthesis.speak(currentUtterance);
@@ -975,7 +1333,7 @@
                 <body>
                     <div class="container">
                         <h2>{{ $book->judul }}</h2>
-                        <img src="${document.getElementById('qr-code-img').src}" />
+                        <img src="${document.getElementById('qr-code-img').src}" alt="QR Code {{ $book->judul }}" width="320" height="320" loading="eager" decoding="sync" />
                         <div class="footer">SISTEM READ-ASSIST QR-AUDIO</div>
                     </div>
                     <script>
@@ -1133,5 +1491,4 @@
             window.speechSynthesis.cancel();
         });
     </script>
-    @endif
 @endsection

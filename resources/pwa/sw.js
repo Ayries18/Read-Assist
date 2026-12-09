@@ -1,4 +1,4 @@
-var CACHE_VERSION = 'read-assist-v8';
+var CACHE_VERSION = 'read-assist-v9';
 var STATIC_CACHE = CACHE_VERSION + '-static';
 var PAGE_CACHE = CACHE_VERSION + '-pages';
 
@@ -43,8 +43,13 @@ self.addEventListener('fetch', function(event) {
     var url = new URL(request.url);
 
     // Jangan cache request API / dinamis (progress sync, audio stream, dsb).
+    // Audio hasil generate juga tidak boleh cache-first: setelah MP3
+    // diregenerasi (mis. ganti suara), browser harus mengambil versi terbaru,
+    // bukan salinan lama dari cache.
     if (url.pathname.indexOf('/progress/') === 0 ||
-        url.pathname.indexOf('/audio-stream/') === 0) {
+        url.pathname.indexOf('/audio-progress/') === 0 ||
+        url.pathname.indexOf('/audio-stream/') === 0 ||
+        url.pathname.indexOf('/storage/audio/') === 0) {
         return;
     }
 

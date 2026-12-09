@@ -16,13 +16,14 @@ class RestrictQrGuest
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (session()->has('qr_restricted_token') && ! session()->has('auth_role')) {
+        if (session('qr_strict') && session()->has('qr_restricted_token') && ! session()->has('auth_role')) {
             $allowedToken = session('qr_restricted_token');
 
             // Check if this token still exists in the database and retrieve the book
             $book = AudioBuku::where('qr_token', $allowedToken)->first();
             if (! $book) {
                 session()->forget('qr_restricted_token');
+                session()->forget('qr_strict');
             } else {
                 $allowed = false;
 
