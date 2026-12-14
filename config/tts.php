@@ -40,5 +40,6 @@ return [
         'voice' => env('EDGE_TTS_VOICE', 'id-ID-GadisNeural'),
         'rate' => env('EDGE_TTS_RATE', '+0%'),
         'max_chars' => (int) env('EDGE_TTS_MAX_CHARS', 2000),
+        'concurrency' => (int) env('EDGE_TTS_CONCURRENCY', 6),
     ],
 ];

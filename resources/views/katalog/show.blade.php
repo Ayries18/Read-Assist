@@ -447,6 +447,16 @@
                                     Pengaturan
                                 </button>
                             </div>
+                            <div class="mt-4 flex items-center justify-center gap-3 flex-wrap">
+                                @if (in_array($book->audio_status, ['pending', 'processing']))
+                                    <button type="button" disabled class="btn btn-primary btn-sm px-7 py-3 text-sm opacity-50 cursor-not-allowed" title="File MP3 sedang diproses di latar belakang">
+                                        Download MP3 (Diproses...)
+                                    </button>
+                                @endif
+                                <a href="{{ route('audio-books.play', $book->qr_token) }}" class="btn btn-ghost btn-sm px-7 py-3 text-sm">
+                                    Buka Mode Tunanetra
+                                </a>
+                            </div>
                         @endif
                     </div>
                 </div>
@@ -467,7 +477,7 @@
                                 Hapus Buku
                             </button>
                         </form>
-                        @if (in_array($book->audio_status, ['failed', 'partial']))
+                        @if (in_array($book->audio_status, ['failed', 'partial', 'processing', 'pending']))
                             <form method="POST" action="/katalog-audio/{{ $book->id }}/retry-audio" class="w-full mt-2 m-0">
                                 @csrf
                                 <button type="submit" class="btn btn-ghost border-[#b8860b]/30 text-indigo-400 w-full">

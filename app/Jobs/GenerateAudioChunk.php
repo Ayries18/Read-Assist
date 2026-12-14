@@ -83,33 +83,88 @@ class GenerateAudioChunk implements ShouldQueue
         // $done sudah menghitung seluruh MP3 yang ada (dari chunk manapun),
         // jadi kalimat yang dilewati di bawah tidak boleh dihitung dua kali.
 
-        foreach ($sentences as $offset => $sentence) {
-            if (! TTSEngine::isSpeakable((string) $sentence)) {
-                continue;
-            }
+        if ($tts->supportsBatchSynthesis()) {
+            $pendingItems = [];
+            foreach ($sentences as $offset => $sentence) {
+                if (! TTSEngine::isSpeakable((string) $sentence)) {
+                    continue;
+                }
 
-            $index = $startIndex + $offset;
-            $path = $directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName($index);
-
-            if ($this->hasAudio($path)) {
-                $resumed++;
-            } else {
-                $tts->generateSentence($sentence, $path, $index);
+                $index = $startIndex + $offset;
+                $path = $directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName($index);
 
                 if ($this->hasAudio($path)) {
-                    $done++;
+                    $resumed++;
                 } else {
-                    Log::error("GenerateAudioChunk #{$bookId} chunk {$this->chunkIndex}: kalimat {$index} gagal.");
+                    $pendingItems[] = [
+                        'index' => $index,
+                        'text' => (string) $sentence,
+                        'output' => $path,
+                    ];
                 }
             }
 
-            $this->audioBook->update([
-                'audio_progress' => (int) round(($done / max(1, $totalSentences)) * 100),
-                'audio_message' => "Bagian {$this->chunkIndex}/{$totalChunks} - kalimat {$index} dari {$totalSentences}...",
-            ]);
+            $processedInBatch = 0;
+            $pendingTotal = count($pendingItems);
 
-            if ($offset < $last - 1) {
-                usleep(150000);
+            if ($pendingTotal > 0) {
+                $tts->generateEdgeBatch($pendingItems, function (int $index, bool $ok) use (
+                    &$done,
+                    &$processedInBatch,
+                    $pendingTotal,
+                    $totalChunks,
+                    $totalSentences,
+                    $bookId
+                ): void {
+                    $processedInBatch++;
+                    if ($ok) {
+                        $done++;
+                    } else {
+                        Log::error("GenerateAudioChunk #{$bookId} chunk {$this->chunkIndex}: kalimat {$index} gagal.");
+                    }
+
+                    if ($processedInBatch % 5 === 0 || $processedInBatch === $pendingTotal) {
+                        $this->audioBook->update([
+                            'audio_progress' => (int) round(($done / max(1, $totalSentences)) * 100),
+                            'audio_message' => "Bagian {$this->chunkIndex}/{$totalChunks} - kalimat {$index} dari {$totalSentences}...",
+                        ]);
+                    }
+                });
+            } elseif ($resumed > 0) {
+                $this->audioBook->update([
+                    'audio_progress' => (int) round(($done / max(1, $totalSentences)) * 100),
+                    'audio_message' => "Bagian {$this->chunkIndex}/{$totalChunks} selesai ({$resumed} kalimat sudah ada).",
+                ]);
+            }
+        } else {
+            foreach ($sentences as $offset => $sentence) {
+                if (! TTSEngine::isSpeakable((string) $sentence)) {
+                    continue;
+                }
+
+                $index = $startIndex + $offset;
+                $path = $directory.DIRECTORY_SEPARATOR.$plan->sentenceFileName($index);
+
+                if ($this->hasAudio($path)) {
+                    $resumed++;
+                } else {
+                    $tts->generateSentence($sentence, $path, $index);
+
+                    if ($this->hasAudio($path)) {
+                        $done++;
+                    } else {
+                        Log::error("GenerateAudioChunk #{$bookId} chunk {$this->chunkIndex}: kalimat {$index} gagal.");
+                    }
+                }
+
+                $this->audioBook->update([
+                    'audio_progress' => (int) round(($done / max(1, $totalSentences)) * 100),
+                    'audio_message' => "Bagian {$this->chunkIndex}/{$totalChunks} - kalimat {$index} dari {$totalSentences}...",
+                ]);
+
+                if ($offset < $last - 1) {
+                    usleep(150000);
+                }
             }
         }
 

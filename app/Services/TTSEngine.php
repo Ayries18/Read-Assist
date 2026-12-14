@@ -132,6 +132,150 @@ class TTSEngine
     }
 
     /**
+     * Apakah engine ini mendukung sintesis batch konkuren (hanya Edge TTS asli,
+     * bukan subclass fake pada pengujian atau provider lain).
+     */
+    public function supportsBatchSynthesis(): bool
+    {
+        return static::class === self::class
+            && config('tts.provider', 'google') === 'edge'
+            && is_file(base_path('scripts/edge_tts_batch.py'));
+    }
+
+    /**
+     * Menyintesis banyak kalimat secara konkuren lewat scripts/edge_tts_batch.py.
+     *
+     * @param  array<int, array{index:int,text:string,output:string}>  $items
+     * @param  null|callable(int, bool): void  $onProgress
+     * @return array<int, bool>
+     */
+    public function generateEdgeBatch(array $items, ?callable $onProgress = null): array
+    {
+        $results = [];
+        if (empty($items)) {
+            return $results;
+        }
+
+        $config = config('tts.edge');
+        $python = $config['python'] ?? 'python';
+        $voice = $config['voice'] ?? 'id-ID-GadisNeural';
+        $rate = $config['rate'] ?? '+0%';
+        $maxChars = (int) ($config['max_chars'] ?? 2000);
+        $concurrency = max(1, (int) ($config['concurrency'] ?? 6));
+
+        $batchItems = [];
+        foreach ($items as $item) {
+            $index = (int) $item['index'];
+            $text = trim((string) ($item['text'] ?? ''));
+            $output = (string) $item['output'];
+
+            if ($text === '') {
+                $results[$index] = false;
+                if ($onProgress !== null) {
+                    $onProgress($index, false);
+                }
+
+                continue;
+            }
+
+            if (mb_strlen($text) > $maxChars) {
+                $ok = $this->generateSentence($text, $output, $index);
+                $results[$index] = $ok;
+                if ($onProgress !== null) {
+                    $onProgress($index, $ok);
+                }
+
+                continue;
+            }
+
+            $batchItems[] = [
+                'index' => $index,
+                'text' => $text,
+                'output' => $output,
+            ];
+        }
+
+        if (empty($batchItems)) {
+            return $results;
+        }
+
+        $manifestPath = tempnam(sys_get_temp_dir(), 'edge_tts_manifest_');
+        if ($manifestPath === false) {
+            Log::error('TTS Edge batch: gagal membuat file manifest sementara.');
+
+            return $results;
+        }
+
+        try {
+            $payload = json_encode([
+                'voice' => $voice,
+                'rate' => $rate,
+                'concurrency' => $concurrency,
+                'items' => $batchItems,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+            file_put_contents($manifestPath, $payload === false ? '{}' : $payload);
+
+            $process = new Process(
+                [$python, base_path('scripts/edge_tts_batch.py'), $manifestPath],
+                null,
+                null,
+                null,
+                max($this->timeout, 1200)
+            );
+
+            $stdoutBuf = '';
+            $process->run(function (string $type, string $buffer) use (&$stdoutBuf, &$results, $onProgress): void {
+                if ($type !== Process::OUT) {
+                    return;
+                }
+
+                $stdoutBuf .= $buffer;
+                while (($pos = strpos($stdoutBuf, "\n")) !== false) {
+                    $line = trim(substr($stdoutBuf, 0, $pos));
+                    $stdoutBuf = substr($stdoutBuf, $pos + 1);
+                    if ($line === '') {
+                        continue;
+                    }
+
+                    $decoded = json_decode($line, true);
+                    if (! is_array($decoded) || ! isset($decoded['index'])) {
+                        continue;
+                    }
+
+                    $idx = (int) $decoded['index'];
+                    $ok = (bool) ($decoded['ok'] ?? false);
+                    $results[$idx] = $ok;
+
+                    if ($onProgress !== null) {
+                        $onProgress($idx, $ok);
+                    }
+                }
+            });
+
+            if (trim($stdoutBuf) !== '') {
+                $decoded = json_decode(trim($stdoutBuf), true);
+                if (is_array($decoded) && isset($decoded['index'])) {
+                    $idx = (int) $decoded['index'];
+                    $ok = (bool) ($decoded['ok'] ?? false);
+                    $results[$idx] = $ok;
+                    if ($onProgress !== null) {
+                        $onProgress($idx, $ok);
+                    }
+                }
+            }
+
+            if (! $process->isSuccessful()) {
+                Log::warning('TTS Edge batch keluar dengan error: '.trim($process->getErrorOutput()));
+            }
+        } finally {
+            @unlink($manifestPath);
+        }
+
+        return $results;
+    }
+
+    /**
      * Sintesis lewat Google Cloud Text-to-Speech (API resmi). Berbeda dengan
      * endpoint translate_tts, provider ini mengizinkan pemilihan voice eksplisit
      * mis. id-ID-Wavenet-A untuk suara perempuan Bahasa Indonesia.

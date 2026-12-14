@@ -537,4 +537,32 @@ class AudioBukuTest extends TestCase
 
         $response->assertRedirect("/katalog-audio/{$scannedBook->id}");
     }
+
+    public function test_katalog_show_displays_processing_download_placeholder_and_tunanetra_mode_when_audio_processing()
+    {
+        $book = AudioBuku::factory()->create([
+            'audio_status' => 'processing',
+            'file_audio' => 'tts',
+        ]);
+
+        $response = $this->get("/katalog-audio/{$book->id}");
+
+        $response->assertStatus(200);
+        $response->assertSee('Download MP3 (Diproses...)');
+        $response->assertSee('Buka Mode Tunanetra');
+    }
+
+    public function test_katalog_show_displays_download_mp3_link_when_audio_is_ready()
+    {
+        $book = AudioBuku::factory()->create([
+            'audio_status' => 'completed',
+            'file_audio' => 'audio/1/full.mp3',
+        ]);
+
+        $response = $this->get("/katalog-audio/{$book->id}");
+
+        $response->assertStatus(200);
+        $response->assertSee('Download MP3');
+        $response->assertSee(route('audio.stream', $book), false);
+    }
 }
